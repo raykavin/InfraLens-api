@@ -1,0 +1,8 @@
+# Build context of backend/Dockerfile. Real configuration files hold
+# secrets (DSN, master key) and must never enter an image layer.
+configs/*.yml
+!configs/*.example.yml
+.git
+*.test
+*.out
+__debug_bin*
