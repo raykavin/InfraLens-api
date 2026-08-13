@@ -1,0 +1,202 @@
+# infra-lens API configuration.
+#
+# Copy to configs/api.yml (gitignored) and adjust. Settings are read once at
+# startup: restart the API after any change.
+#
+# The operational groups (monitoring, alerts, docker, retention) are the
+# defaults: administrators can override most of them in "Configurações
+# gerais" without a restart, and operators can set per-server alert
+# thresholds. A value saved in the UI wins over this file until it is
+# restored there. Not overridable: monitoring.refresh_interval and the
+# filesystem filters (MANUAL.md, section 15, "Configuration").
+#
+# ${VAR} references are replaced with environment variables before the file
+# is parsed, so secrets can stay out of this file. Because of that, a literal
+# "$" in a value must be written as "$$".
+
+application:
+  name: "infra-lens"
+  description: "Continuous monitoring of Linux servers"
+  version: "1.0.0"
+  log_level: "info" # trace | debug | info | warn | error
+  # /healthz (database + collector liveness) is served on this port, on the
+  # same host as the API. Must match scripts/sh/healthcheck.sh.
+  health_server_listen_port: 3001
+
+server:
+  # Keep the loopback address behind a reverse proxy on the same host, or
+  # bind to an internal interface ("0.0.0.0" only inside a container whose
+  # port is published on a private address).
+  host: "127.0.0.1"
+  listen_port: 3000
+  # Enable HTTPS whenever the UI is used across a network: key imports and
+  # temporary passwords travel in requests. Alternatively terminate TLS in
+  # a reverse proxy.
+  # tls:
+  #   certificate: "/etc/infra-lens/tls.crt"
+  #   key: "/etc/infra-lens/tls.key"
+  no_route_redir: ""
+  write_timeout: 30s # the SSE stream lifts this limit for itself
+  read_timeout: 15s
+  idle_timeout: 60s
+
+# Browser origins allowed to call the API with cookies (exact match, with
+# scheme and port, no trailing slash). Serve the frontend from the same
+# origin (Vite proxy in development, nginx in production) and list it here.
+cors:
+  allowed_origins:
+    - "http://localhost:8080"
+
+# Sign-in through the SSO (OpenID Connect). The API is the OIDC client
+# (BFF): it runs the Authorization Code flow with PKCE, keeps the provider
+# tokens encrypted in the database and gives the browser only an opaque,
+# HttpOnly session cookie. Register a confidential client in the provider
+# with the redirect and post-logout URIs below (MANUAL, "Access").
+# Leave issuer_url, client_id, client_secret and redirect_uri empty to run
+# without SSO: every visitor is then the default administrator (evaluation
+# or a single trusted operator only). A partly filled section is an error.
+oidc:
+  issuer_url: "https://sso.example.com/realms/infra" # <issuer>/.well-known/openid-configuration must answer
+  client_id: "infra-lens"
+  client_secret: "${INFRALENS_OIDC_CLIENT_SECRET}"
+  # The API's callback, reached through the frontend origin (Vite proxy in
+  # development, nginx in production).
+  redirect_uri: "http://localhost:8080/api/v1/auth/callback"
+  post_login_redirect_uri: "http://localhost:8080/" # the application URL
+  post_logout_redirect_uri: "http://localhost:8080/login"
+  scopes: ["openid", "profile", "email"] # openid is required (ID token)
+  # Dot path of the roles in the ID token ({client_id} is replaced).
+  # Keycloak client roles: "resource_access.{client_id}.roles"; realm roles:
+  # "realm_access.roles"; other providers: often "roles" or "groups". The
+  # provider must include them in the ID token.
+  roles_claim: "resource_access.{client_id}.roles"
+  # SSO roles that grant each profile (exact, case-sensitive). Users without
+  # any listed role are denied. Permissions per profile: MANUAL, "Access".
+  role_mapping:
+    viewer: ["infra-lens-viewer"]
+    operator: ["infra-lens-operator"]
+    admin: ["infra-lens-admin"]
+  session_cookie_name: "il_session"
+  cookie_secure: false # true whenever the UI is served over HTTPS (required with server.tls)
+  cookie_same_site: "lax" # lax | strict | none (none requires cookie_secure)
+  # cookie_domain: "" # host-only cookie when unset
+  session_idle_timeout: 8h # ends a session without requests (an open page keeps it active)
+  session_absolute_timeout: 24h # maximum session life
+  # Roles and account status are rechecked with the provider this often
+  # (refresh grant): SSO role changes and deactivation apply within this
+  # window. While the provider is unreachable, sessions last revalidate_grace
+  # longer, then end.
+  revalidate_interval: 5m
+  revalidate_grace: 30m
+
+databases:
+  local:
+    # PostgreSQL only. Example (placeholder credentials):
+    # postgres://infralens:changeme@localhost:5432/infralens?sslmode=disable
+    dsn: "${INFRALENS_DATABASE_DSN}"
+    dialector: "postgres"
+    log_level: "warn" # silent | error | warn | info
+    # Versioned SQL migrations, applied automatically at startup.
+    migrations_path: "migrations"
+
+monitoring:
+  # The settings administered in the UI ("Configurações gerais") start from the
+  # values in this file and must respect the UI bounds (MANUAL, section 15):
+  # intervals 10s-24h, timeouts 1s-10m, counts 1-100.
+  collect_interval: 1m # one collection per server per interval (min 10s)
+  connect_timeout: 10s # TCP + SSH handshake + authentication
+  command_timeout: 20s # the metrics command; connect + command < interval
+  max_concurrent: 10 # collections running at the same time, all servers
+  refresh_interval: 10s # how often server registrations are reloaded
+  confirm_failures: 3 # consecutive failures that open an incident
+  recovery_successes: 2 # consecutive successes that close it
+  filesystems:
+    # Virtual and pseudo filesystems ignored in disk/inode metrics.
+    exclude_types: [tmpfs, devtmpfs, overlay, squashfs, proc, sysfs, cgroup, cgroup2, devpts, mqueue, debugfs, tracefs, securityfs, pstore, bpf, autofs, fusectl, configfs, nsfs, ramfs, efivarfs, hugetlbfs, binfmt_misc, rpc_pipefs, nfsd]
+    exclude_mount_prefixes: ["/proc", "/sys", "/dev", "/run", "/snap"]
+
+# Resource alerts, in percent. An alert opens after min_consecutive samples
+# at or above warning/critical and resolves only when the value falls
+# hysteresis points below the threshold (avoids flapping).
+alerts:
+  cpu: { warning: 85, critical: 95 }
+  memory: { warning: 85, critical: 95 } # based on MemAvailable
+  swap: { warning: 50, critical: 80 }
+  disk: { warning: 80, critical: 90 } # per filesystem
+  inodes: { warning: 80, critical: 90 } # per filesystem
+  hysteresis: 5
+  min_consecutive: 2
+  # Consecutive partial collections (some metric groups missing) that raise
+  # a "collection failure" alert.
+  partial_collections: 3
+
+# Docker container monitoring (observation only), enabled per server in the
+# UI. Docker is reached over the server's existing SSH access with
+# `docker system dial-stdio`: nothing is installed, the Docker API is never
+# exposed on the network and no permission or configuration is changed.
+# The monitoring user needs access to the Docker socket, which is
+# equivalent to root on that host (see MANUAL.md, section 15, "Docker containers").
+docker:
+  collect_interval: 1m # per server; 0 or absent = monitoring.collect_interval
+  command_timeout: 45s # one whole Docker collection (inventory + stats); absent = min(1m, 3/4 of the interval)
+  max_concurrent: 4 # Docker collections at the same time, all servers
+  confirm_failures: 3 # consecutive Docker failures (host reachable) that raise an alert
+  alerts:
+    # CPU: percent of the container capacity (its CPU limit, or the host
+    # CPUs when unlimited). Displayed CPU % is per CPU and may exceed 100.
+    cpu: { warning: 85, critical: 95 }
+    # Memory: percent of the explicit memory limit, page cache excluded;
+    # containers without a limit never raise it.
+    memory: { warning: 85, critical: 95 }
+    restarts: { warning: 3, critical: 10 } # restarts within restart_window
+    restart_window: 15m
+    # A health check reporting unhealthy raises an alert; false turns that
+    # alert off. Each container may decide otherwise in its preferences.
+    unhealthy: true
+
+retention:
+  metrics: 720h # 30 days of collections, filesystem and container samples
+  events: 4320h # 180 days of resolved incidents/alerts, audit and container events, removed containers
+  deliveries: 720h # 30 days of finished notification deliveries and their attempts
+  cleanup_interval: 1h # open incidents/alerts and pending deliveries are never removed
+
+notifications:
+  # Upper limits for every webhook; both can be changed in the UI
+  # (Configurações gerais).
+  webhook_max_timeout: 10s # 1s to 1m
+  max_attempts: 5 # 1 to 20
+  # Webhooks reach public addresses only. To integrate an internal service,
+  # list its network explicitly (CIDR), as narrow as possible. Redirects are
+  # never followed and the address is checked after DNS resolution. Web Push
+  # endpoints never reach private networks.
+  allowed_private_networks: []
+  # allowed_private_networks: ["10.20.30.0/24"]
+  push:
+    # Push notifications go through Firebase Cloud Messaging: the browser
+    # gets a registration token with the web app below, and the API sends
+    # with the service account. Not enabled, users can't turn push on and
+    # push deliveries fail. The messages carry no server data (FCM can read
+    # them): titles and identifiers only, the details open in the platform.
+    firebase:
+      enabled: false
+      project_id: ""
+      # The service account JSON key: exactly one of credentials (inline,
+      # from the environment) or credentials_file (a mounted secret).
+      # Never in the repository. Single quotes: the JSON has double quotes.
+      credentials: '${INFRALENS_FIREBASE_CREDENTIALS}'
+      # credentials_file: "/run/secrets/firebase-service-account.json"
+      # The Firebase web app (public values, served to signed-in browsers).
+      web:
+        api_key: ""
+        auth_domain: ""
+        messaging_sender_id: ""
+        app_id: ""
+        vapid_key: "" # Project settings > Cloud Messaging > Web Push certificates
+
+security:
+  # Master key that encrypts private keys and passphrases at rest: 32 random
+  # bytes in base64 (openssl rand -base64 32). Set exactly one source. Never
+  # store it in the database or the repository; losing it makes stored
+  # private keys unusable.
+  master_key: "${INFRALENS_MASTER_KEY}"
+  # master_key_file: "/run/secrets/infralens_master_key"
