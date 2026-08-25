@@ -1,0 +1,10 @@
+DROP TABLE IF EXISTS key_installations;
+DROP TABLE IF EXISTS audit_events;
+DROP TABLE IF EXISTS alert_events;
+DROP TABLE IF EXISTS alerts;
+DROP TABLE IF EXISTS incidents;
+DROP TABLE IF EXISTS filesystem_samples;
+DROP TABLE IF EXISTS collections;
+DROP TABLE IF EXISTS server_statuses;
+DROP TABLE IF EXISTS servers;
+DROP TABLE IF EXISTS credentials;
