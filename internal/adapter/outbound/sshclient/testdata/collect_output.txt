@@ -1,0 +1,53 @@
+@@stat
+cpu  1000 0 500 8000 200 0 300 0 0 0
+cpu0 500 0 250 4000 100 0 150 0 0 0
+cpu1 500 0 250 4000 100 0 150 0 0 0
+btime 1767225600
+@@loadavg
+0.52 0.40 0.31 1/234 5678
+@@meminfo
+MemTotal:        8000000 kB
+MemFree:         1000000 kB
+MemAvailable:    6000000 kB
+Buffers:          100000 kB
+Cached:          2000000 kB
+SwapTotal:       2000000 kB
+SwapFree:        1500000 kB
+@@uptime
+12345.67 20000.00
+@@os
+NAME="Debian GNU/Linux"
+VERSION_ID="13"
+PRETTY_NAME="Debian GNU/Linux 13 (trixie)"
+@@hostname
+web-01
+@@kernel
+6.12.0-amd64
+@@arch
+x86_64
+@@df
+Filesystem     Type     1024-blocks     Used Available Capacity Mounted on
+/dev/sda1      ext4        10000000  8000000   2000000      80% /
+tmpfs          tmpfs         100000        0    100000       0% /run
+/dev/sdb1      xfs         20000000  1000000  19000000       5% /mnt/my data
+@@dfi
+Filesystem      Inodes  IUsed   IFree IUse% Mounted on
+/dev/sda1       640000 160000  480000   25% /
+tmpfs           100000      1   99999    1% /run
+/dev/sdb1            -      -       -     - /mnt/my data
+@@blockdev
+sda
+sdb
+@@diskstats
+   8       0 sda 1000 10 20000 500 400 20 8000 900 0 1200 1400 0 0 0 0
+   8       1 sda1 900 10 18000 450 390 20 7900 880 0 1100 1330 0 0 0 0
+   8      16 sdb 50 0 400 10 5 0 80 3 0 12 13 0 0 0 0
+ 253       0 dm-0 800 0 16000 400 300 0 6000 700 0 1000 1100 0 0 0 0
+   7       0 loop0 20 0 40 1 0 0 0 0 0 1 1 0 0 0 0
+@@netdev
+Inter-|   Receive                                                |  Transmit
+ face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed
+    lo:  123456     100    0    0    0     0          0         0   123456     100    0    0    0     0       0          0
+  eth0: 9000000    7000    3    5    0     0          0        10  4000000    5000    1    2    0     0       0          0
+vethab12:  500     5    0    0    0     0          0         0     600     6    0    0    0     0       0          0
+@@end
