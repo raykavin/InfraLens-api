@@ -1,0 +1,5411 @@
+basePath: /api/v1
+definitions:
+  AccessCatalog:
+    properties:
+      issuer:
+        type: string
+      profiles:
+        items:
+          $ref: '#/definitions/AccessProfile'
+        type: array
+      revalidate_seconds:
+        description: |-
+          RevalidateSeconds is how soon a role change or a disabled account in
+          the SSO reaches open sessions.
+        type: number
+      roles_claim:
+        type: string
+    type: object
+  AccessProfile:
+    properties:
+      id:
+        enum:
+        - viewer
+        - operator
+        - admin
+        type: string
+      permissions:
+        items:
+          type: string
+        type: array
+      sso_roles:
+        items:
+          type: string
+        type: array
+    type: object
+  AccessRequest:
+    properties:
+      passphrase:
+        maxLength: 1024
+        type: string
+      password:
+        maxLength: 1024
+        type: string
+      private_key:
+        maxLength: 16384
+        type: string
+    type: object
+  Alert:
+    properties:
+      container_id:
+        description: ContainerID links a Docker alert to its newest container instance.
+        type: integer
+      id:
+        type: integer
+      kind:
+        type: string
+      last_seen_at:
+        type: string
+      message:
+        type: string
+      opened_at:
+        type: string
+      resolution:
+        type: string
+      resolved_at:
+        type: string
+      resource:
+        type: string
+      server:
+        $ref: '#/definitions/ServerRef'
+      server_id:
+        type: integer
+      severity:
+        type: string
+      status:
+        type: string
+      threshold:
+        type: number
+      value:
+        type: number
+    type: object
+  AlertDetail:
+    properties:
+      alert:
+        $ref: '#/definitions/Alert'
+      events:
+        items:
+          $ref: '#/definitions/AlertEvent'
+        type: array
+    type: object
+  AlertEvent:
+    properties:
+      event:
+        type: string
+      occurred_at:
+        type: string
+      severity:
+        type: string
+      threshold:
+        type: number
+      value:
+        type: number
+    type: object
+  AlertSearchRequest:
+    properties:
+      kind:
+        maxLength: 40
+        type: string
+      page:
+        $ref: '#/definitions/pagination.Page'
+      query:
+        maxLength: 200
+        type: string
+      resource:
+        maxLength: 300
+        type: string
+      server_id:
+        type: integer
+      severity:
+        enum:
+        - warning
+        - critical
+        type: string
+      status:
+        enum:
+        - open
+        - resolved
+        type: string
+    type: object
+  AuditEvent:
+    properties:
+      actor:
+        description: |-
+          Actor is the signed-in user who ran the operation; empty for events
+          recorded before authentication existed.
+        type: string
+      detail:
+        type: string
+      id:
+        type: integer
+      occurred_at:
+        type: string
+      operation:
+        type: string
+      result:
+        type: string
+      target_id:
+        type: integer
+      target_label:
+        type: string
+      target_type:
+        type: string
+    type: object
+  AuditSearchRequest:
+    properties:
+      page:
+        $ref: '#/definitions/pagination.Page'
+      query:
+        maxLength: 200
+        type: string
+    type: object
+  BulkInstall:
+    properties:
+      operations:
+        items:
+          $ref: '#/definitions/github_com_raykavin_infra-lens_internal_usecase_keyinstall.Operation'
+        type: array
+      skipped:
+        items:
+          $ref: '#/definitions/RotationSkip'
+        type: array
+    type: object
+  BulkInstallKeyRequest:
+    properties:
+      access:
+        $ref: '#/definitions/AccessRequest'
+      credential_id:
+        type: integer
+      remote_user:
+        maxLength: 32
+        type: string
+      server_ids:
+        items:
+          type: integer
+        maxItems: 100
+        minItems: 1
+        type: array
+      use_for_monitoring:
+        type: boolean
+    required:
+    - credential_id
+    - server_ids
+    type: object
+  Collection:
+    properties:
+      cpu_percent:
+        type: number
+      duration_ms:
+        type: integer
+      error_category:
+        type: string
+      error_message:
+        type: string
+      finished_at:
+        type: string
+      id:
+        type: integer
+      load1:
+        type: number
+      load5:
+        type: number
+      load15:
+        type: number
+      mem_percent:
+        type: number
+      mem_total_bytes:
+        type: integer
+      mem_used_bytes:
+        type: integer
+      missing:
+        items:
+          type: string
+        type: array
+      result:
+        type: string
+      started_at:
+        type: string
+      swap_percent:
+        type: number
+      swap_total_bytes:
+        type: integer
+      swap_used_bytes:
+        type: integer
+      uptime_seconds:
+        type: integer
+    type: object
+  ConnectionResult:
+    properties:
+      category:
+        type: string
+      duration_ms:
+        type: integer
+      host_key_status:
+        type: string
+      message:
+        type: string
+      ok:
+        type: boolean
+      presented_fingerprint:
+        type: string
+    type: object
+  Container:
+    properties:
+      blk_read_rate:
+        type: number
+      blk_write_rate:
+        type: number
+      compose_project:
+        type: string
+      compose_service:
+        type: string
+      container_id:
+        type: string
+      cpu_capacity:
+        type: number
+      cpu_limit:
+        type: number
+      cpu_percent:
+        type: number
+      created_at:
+        type: string
+      docker_state:
+        type: string
+      exit_code:
+        type: integer
+      expect_running:
+        type: boolean
+      finished_at:
+        type: string
+      first_seen_at:
+        type: string
+      health:
+        type: string
+      id:
+        type: integer
+      identity_key:
+        type: string
+      ignore_alerts:
+        type: boolean
+      image:
+        type: string
+      image_id:
+        type: string
+      image_tag:
+        type: string
+      last_sample_at:
+        type: string
+      last_seen_at:
+        type: string
+      mem_limit_bytes:
+        type: integer
+      mem_limit_source:
+        type: string
+      mem_percent:
+        type: number
+      mem_used_bytes:
+        type: integer
+      memory_limit_bytes:
+        type: integer
+      name:
+        type: string
+      net_rx_rate:
+        type: number
+      net_tx_rate:
+        type: number
+      pids:
+        type: integer
+      removed_at:
+        type: string
+      replaces_id:
+        type: integer
+      restart_count:
+        type: integer
+      restart_policy:
+        type: string
+      server:
+        $ref: '#/definitions/ServerRef'
+      server_id:
+        type: integer
+      stale:
+        type: boolean
+      started_at:
+        type: string
+      state:
+        type: string
+      unhealthy_alerts:
+        description: |-
+          UnhealthyAlerts is the container's own choice; null follows the
+          global setting docker.alerts.unhealthy.
+        type: boolean
+    type: object
+  ContainerDetail:
+    properties:
+      blk_read_rate:
+        type: number
+      blk_write_rate:
+        type: number
+      compose_project:
+        type: string
+      compose_service:
+        type: string
+      container_id:
+        type: string
+      cpu_capacity:
+        type: number
+      cpu_limit:
+        type: number
+      cpu_percent:
+        type: number
+      created_at:
+        type: string
+      docker:
+        $ref: '#/definitions/DockerStatus'
+      docker_state:
+        type: string
+      events:
+        items:
+          $ref: '#/definitions/ContainerEvent'
+        type: array
+      exit_code:
+        type: integer
+      expect_running:
+        type: boolean
+      finished_at:
+        type: string
+      first_seen_at:
+        type: string
+      health:
+        type: string
+      id:
+        type: integer
+      identity_key:
+        type: string
+      ignore_alerts:
+        type: boolean
+      image:
+        type: string
+      image_id:
+        type: string
+      image_tag:
+        type: string
+      last_sample_at:
+        type: string
+      last_seen_at:
+        type: string
+      mem_limit_bytes:
+        type: integer
+      mem_limit_source:
+        type: string
+      mem_percent:
+        type: number
+      mem_used_bytes:
+        type: integer
+      memory_limit_bytes:
+        type: integer
+      mounts:
+        items:
+          $ref: '#/definitions/github_com_raykavin_infra-lens_internal_domain_docker.Mount'
+        type: array
+      name:
+        type: string
+      net_rx_rate:
+        type: number
+      net_tx_rate:
+        type: number
+      networks:
+        items:
+          $ref: '#/definitions/github_com_raykavin_infra-lens_internal_domain_docker.Network'
+        type: array
+      pids:
+        type: integer
+      ports:
+        items:
+          $ref: '#/definitions/github_com_raykavin_infra-lens_internal_domain_docker.Port'
+        type: array
+      removed_at:
+        type: string
+      replaces_id:
+        type: integer
+      restart_count:
+        type: integer
+      restart_policy:
+        type: string
+      server:
+        $ref: '#/definitions/ServerRef'
+      server_id:
+        type: integer
+      stale:
+        type: boolean
+      started_at:
+        type: string
+      state:
+        type: string
+      unhealthy_alerts:
+        description: |-
+          UnhealthyAlerts is the container's own choice; null follows the
+          global setting docker.alerts.unhealthy.
+        type: boolean
+      unhealthy_alerts_global:
+        description: |-
+          UnhealthyAlertsGlobal is the global setting docker.alerts.unhealthy,
+          what a null unhealthy_alerts follows.
+        type: boolean
+    type: object
+  ContainerEvent:
+    properties:
+      count:
+        type: integer
+      from:
+        type: string
+      kind:
+        type: string
+      not_before:
+        type: string
+      occurred_at:
+        type: string
+      source:
+        type: string
+      to:
+        type: string
+    type: object
+  ContainerPolicyRequest:
+    properties:
+      expect_running:
+        type: boolean
+      ignore_alerts:
+        type: boolean
+      unhealthy_alerts:
+        description: |-
+          UnhealthyAlerts decides whether a failing health check raises an
+          alert; null (or left out) follows the global setting
+          docker.alerts.unhealthy.
+        type: boolean
+    required:
+    - expect_running
+    - ignore_alerts
+    type: object
+  ContainerSearchRequest:
+    properties:
+      health:
+        enum:
+        - healthy
+        - unhealthy
+        - starting
+        - none
+        type: string
+      include_removed:
+        type: boolean
+      order:
+        enum:
+        - asc
+        - desc
+        type: string
+      page:
+        $ref: '#/definitions/pagination.Page'
+      problems_only:
+        type: boolean
+      query:
+        maxLength: 200
+        type: string
+      server_id:
+        type: integer
+      sort:
+        enum:
+        - name
+        - server
+        - state
+        - cpu
+        - memory
+        - restarts
+        - last_seen
+        type: string
+      states:
+        items:
+          type: string
+        maxItems: 6
+        type: array
+    type: object
+  ContainerTrendRequest:
+    properties:
+      ids:
+        items:
+          type: integer
+        maxItems: 100
+        type: array
+      minutes:
+        maximum: 1440
+        minimum: 15
+        type: integer
+    required:
+    - ids
+    type: object
+  Credential:
+    properties:
+      algorithm:
+        type: string
+      created_at:
+        type: string
+      description:
+        type: string
+      disabled_at:
+        type: string
+      fingerprint:
+        type: string
+      id:
+        type: integer
+      name:
+        type: string
+      origin:
+        type: string
+      public_key:
+        type: string
+      rotated_from_id:
+        type: integer
+      server_count:
+        type: integer
+      status:
+        type: string
+      updated_at:
+        type: string
+    type: object
+  CredentialDetail:
+    properties:
+      credential:
+        $ref: '#/definitions/Credential'
+      installations:
+        items:
+          $ref: '#/definitions/KeyInstallation'
+        type: array
+      servers:
+        items:
+          $ref: '#/definitions/ServerRef'
+        type: array
+    type: object
+  CredentialItem:
+    properties:
+      description:
+        maxLength: 500
+        type: string
+      name:
+        maxLength: 100
+        type: string
+    required:
+    - name
+    type: object
+  CredentialRef:
+    properties:
+      fingerprint:
+        type: string
+      id:
+        type: integer
+      name:
+        type: string
+      status:
+        type: string
+    type: object
+  CredentialSearchRequest:
+    properties:
+      page:
+        $ref: '#/definitions/pagination.Page'
+      query:
+        maxLength: 200
+        type: string
+      status:
+        enum:
+        - active
+        - disabled
+        type: string
+    type: object
+  Delivery:
+    properties:
+      alert_id:
+        type: integer
+      attempts:
+        type: integer
+      channel:
+        enum:
+        - webhook
+        - push
+        type: string
+      completed_at:
+        type: string
+      created_at:
+        type: string
+      destination:
+        type: string
+      event_type:
+        enum:
+        - alert.opened
+        - alert.escalated
+        - alert.lowered
+        - alert.resolved
+        - alert.reminder
+        - notifications.suppressed
+        type: string
+      id:
+        type: integer
+      kind:
+        type: string
+      last_error:
+        type: string
+      last_status:
+        type: integer
+      max_attempts:
+        type: integer
+      next_attempt_at:
+        description: NextAttemptAt is set while pending.
+        type: string
+      public_id:
+        description: PublicID is the X-InfraLens-Delivery header, the same on every
+          attempt.
+        type: string
+      resource:
+        type: string
+      rules:
+        items:
+          $ref: '#/definitions/NotificationRuleRef'
+        type: array
+      server_id:
+        type: integer
+      server_name:
+        description: ServerName, Kind, Resource and Severity are as of the event.
+        type: string
+      severity:
+        type: string
+      status:
+        description: |-
+          Status: suppressed was not sent (too many for the destination at
+          once); failed is permanent; exhausted ran out of attempts.
+        enum:
+        - pending
+        - processing
+        - accepted
+        - failed
+        - exhausted
+        - suppressed
+        type: string
+      user_id:
+        type: integer
+      webhook_id:
+        type: integer
+    type: object
+  DeliveryAttempt:
+    properties:
+      duration_ms:
+        type: integer
+      error:
+        type: string
+      number:
+        type: integer
+      outcome:
+        enum:
+        - accepted
+        - failed
+        - rejected
+        - blocked
+        type: string
+      response:
+        description: Response is the start of the response body (printable text).
+        type: string
+      started_at:
+        type: string
+      status:
+        type: integer
+    type: object
+  DeliveryDetail:
+    properties:
+      alert_id:
+        type: integer
+      attempt_log:
+        items:
+          $ref: '#/definitions/DeliveryAttempt'
+        type: array
+      attempts:
+        type: integer
+      channel:
+        enum:
+        - webhook
+        - push
+        type: string
+      completed_at:
+        type: string
+      created_at:
+        type: string
+      destination:
+        type: string
+      event_type:
+        enum:
+        - alert.opened
+        - alert.escalated
+        - alert.lowered
+        - alert.resolved
+        - alert.reminder
+        - notifications.suppressed
+        type: string
+      id:
+        type: integer
+      kind:
+        type: string
+      last_error:
+        type: string
+      last_status:
+        type: integer
+      max_attempts:
+        type: integer
+      next_attempt_at:
+        description: NextAttemptAt is set while pending.
+        type: string
+      payload:
+        description: Payload is the webhook envelope or the generic push notice.
+        type: object
+      public_id:
+        description: PublicID is the X-InfraLens-Delivery header, the same on every
+          attempt.
+        type: string
+      resource:
+        type: string
+      rules:
+        items:
+          $ref: '#/definitions/NotificationRuleRef'
+        type: array
+      server_id:
+        type: integer
+      server_name:
+        description: ServerName, Kind, Resource and Severity are as of the event.
+        type: string
+      severity:
+        type: string
+      status:
+        description: |-
+          Status: suppressed was not sent (too many for the destination at
+          once); failed is permanent; exhausted ran out of attempts.
+        enum:
+        - pending
+        - processing
+        - accepted
+        - failed
+        - exhausted
+        - suppressed
+        type: string
+      user_id:
+        type: integer
+      webhook_id:
+        type: integer
+    type: object
+  DeliverySearchRequest:
+    properties:
+      alert_id:
+        type: integer
+      channel:
+        enum:
+        - webhook
+        - push
+        type: string
+      page:
+        $ref: '#/definitions/pagination.Page'
+      query:
+        description: Query matches the server, the destination and the rule names.
+        maxLength: 200
+        type: string
+      status:
+        enum:
+        - pending
+        - processing
+        - accepted
+        - failed
+        - exhausted
+        - suppressed
+        type: string
+    type: object
+  DiskIO:
+    properties:
+      collected_at:
+        type: string
+      device:
+        type: string
+      read_ops_rate:
+        type: number
+      read_rate:
+        type: number
+      write_ops_rate:
+        type: number
+      write_rate:
+        type: number
+    type: object
+  DockerStatus:
+    properties:
+      api_version:
+        type: string
+      consecutive_failures:
+        type: integer
+      containers_running:
+        type: integer
+      containers_total:
+        type: integer
+      containers_unhealthy:
+        type: integer
+      duration_ms:
+        type: integer
+      engine_version:
+        type: string
+      host_cpus:
+        type: integer
+      host_memory_bytes:
+        type: integer
+      last_collection_at:
+        type: string
+      last_error_category:
+        type: string
+      last_error_message:
+        type: string
+      last_success_at:
+        type: string
+      stale:
+        type: boolean
+      state:
+        type: string
+      stats_missing:
+        type: integer
+    type: object
+  DockerSummary:
+    properties:
+      running:
+        type: integer
+      stale:
+        type: boolean
+      state:
+        type: string
+      total:
+        type: integer
+      unhealthy:
+        type: integer
+    type: object
+  Filesystem:
+    properties:
+      avail_bytes:
+        type: integer
+      collected_at:
+        type: string
+      device:
+        type: string
+      fs_type:
+        type: string
+      inodes_percent:
+        type: number
+      inodes_total:
+        type: integer
+      inodes_used:
+        type: integer
+      mount_point:
+        type: string
+      size_bytes:
+        type: integer
+      used_bytes:
+        type: integer
+      used_percent:
+        type: number
+    type: object
+  GenerateCredentialsRequest:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/CredentialItem'
+        maxItems: 20
+        minItems: 1
+        type: array
+    required:
+    - items
+    type: object
+  HostKeyCheck:
+    properties:
+      presented_algorithm:
+        type: string
+      presented_fingerprint:
+        type: string
+      status:
+        type: string
+      trusted_fingerprint:
+        type: string
+    type: object
+  ImportCredentialRequest:
+    properties:
+      description:
+        maxLength: 500
+        type: string
+      name:
+        maxLength: 100
+        type: string
+      passphrase:
+        maxLength: 1024
+        type: string
+      private_key:
+        maxLength: 16384
+        type: string
+    required:
+    - name
+    - private_key
+    type: object
+  Incident:
+    properties:
+      cause:
+        type: string
+      cause_message:
+        type: string
+      confirmed_at:
+        type: string
+      duration_seconds:
+        type: integer
+      ended_at:
+        type: string
+      failure_count:
+        type: integer
+      first_failure_at:
+        type: string
+      id:
+        type: integer
+      last_success_at:
+        type: string
+      resolution:
+        type: string
+      server:
+        $ref: '#/definitions/ServerRef'
+      server_id:
+        type: integer
+      status:
+        type: string
+    type: object
+  IncidentSearchRequest:
+    properties:
+      cause:
+        maxLength: 40
+        type: string
+      from:
+        type: string
+      page:
+        $ref: '#/definitions/pagination.Page'
+      server_id:
+        type: integer
+      status:
+        enum:
+        - open
+        - resolved
+        type: string
+      to:
+        type: string
+    type: object
+  InstallKeyRequest:
+    properties:
+      access:
+        $ref: '#/definitions/AccessRequest'
+      credential_id:
+        type: integer
+      remote_user:
+        maxLength: 32
+        type: string
+      server_id:
+        type: integer
+      use_for_monitoring:
+        type: boolean
+    required:
+    - credential_id
+    - remote_user
+    - server_id
+    type: object
+  KeyInstallation:
+    properties:
+      credential_id:
+        type: integer
+      installed_at:
+        type: string
+      last_error:
+        type: string
+      remote_user:
+        type: string
+      removed_at:
+        type: string
+      server_id:
+        type: integer
+      status:
+        type: string
+      updated_at:
+        type: string
+      verified_at:
+        type: string
+    type: object
+  Logout:
+    properties:
+      logout_url:
+        type: string
+    type: object
+  NetInterface:
+    properties:
+      collected_at:
+        type: string
+      interface:
+        type: string
+      rx_drops:
+        type: integer
+      rx_errors:
+        type: integer
+      rx_rate:
+        type: number
+      tx_drops:
+        type: integer
+      tx_errors:
+        type: integer
+      tx_rate:
+        type: number
+    type: object
+  NotificationRecipient:
+    properties:
+      alerts:
+        description: |-
+          Alerts means the user may receive host alerts (alerts:read);
+          Containers, container alerts too (containers:read).
+        type: boolean
+      containers:
+        type: boolean
+      devices:
+        description: |-
+          Devices is how many browsers have push enabled; with 0 the user
+          receives nothing until they enable push in Minha conta.
+        type: integer
+      email:
+        type: string
+      id:
+        type: integer
+      last_login_at:
+        type: string
+      name:
+        type: string
+    type: object
+  NotificationRule:
+    properties:
+      compose_projects:
+        items:
+          type: string
+        type: array
+      containers:
+        items:
+          type: string
+        type: array
+      cooldown_seconds:
+        type: integer
+      created_at:
+        type: string
+      description:
+        type: string
+      enabled:
+        type: boolean
+      id:
+        type: integer
+      kinds:
+        items:
+          type: string
+        type: array
+      min_severity:
+        type: string
+      name:
+        type: string
+      on_change:
+        type: boolean
+      on_open:
+        type: boolean
+      on_recovery:
+        type: boolean
+      repeat_seconds:
+        type: integer
+      server_ids:
+        items:
+          type: integer
+        type: array
+      services:
+        items:
+          type: string
+        type: array
+      tags:
+        items:
+          type: string
+        type: array
+      updated_at:
+        type: string
+      updated_by:
+        type: string
+      user_ids:
+        items:
+          type: integer
+        type: array
+      webhook_ids:
+        items:
+          type: integer
+        type: array
+    type: object
+  NotificationRuleRef:
+    properties:
+      id:
+        type: integer
+      name:
+        type: string
+    type: object
+  NotificationRuleRequest:
+    properties:
+      compose_projects:
+        items:
+          type: string
+        maxItems: 100
+        type: array
+      containers:
+        items:
+          type: string
+        maxItems: 100
+        type: array
+      cooldown_seconds:
+        description: |-
+          CooldownSeconds is the shortest time between two notified openings of
+          the same condition (server, kind, resource): 0 to 86400.
+        type: integer
+      description:
+        type: string
+      enabled:
+        type: boolean
+      kinds:
+        description: Kinds are the triggers (alert kinds); empty covers every kind.
+        items:
+          type: string
+        maxItems: 20
+        type: array
+      min_severity:
+        description: |-
+          MinSeverity is the least severe alert notified. Improvements
+          (lowered, resolved) compare the highest severity the alert reached.
+        enum:
+        - warning
+        - critical
+        type: string
+      name:
+        type: string
+      on_change:
+        type: boolean
+      on_open:
+        description: |-
+          OnOpen, OnChange (escalated or lowered) and OnRecovery choose the
+          transitions notified; at least one. An escalation into the rule's
+          range counts as the opening for a rule without OnChange.
+        type: boolean
+      on_recovery:
+        type: boolean
+      repeat_seconds:
+        description: |-
+          RepeatSeconds reminds of an alert still open: 0 (never) or 900 to
+          604800.
+        type: integer
+      server_ids:
+        items:
+          type: integer
+        maxItems: 100
+        type: array
+      services:
+        items:
+          type: string
+        maxItems: 100
+        type: array
+      tags:
+        items:
+          type: string
+        maxItems: 100
+        type: array
+      user_ids:
+        items:
+          type: integer
+        maxItems: 100
+        type: array
+      webhook_ids:
+        description: |-
+          WebhookIDs and UserIDs are the recipients (N:N); an enabled rule
+          needs at least one. A user receives on every browser where they
+          enabled push, only alerts their SSO roles let them see.
+        items:
+          type: integer
+        maxItems: 100
+        type: array
+    required:
+    - min_severity
+    - name
+    type: object
+  NotificationRuleSearchRequest:
+    properties:
+      page:
+        $ref: '#/definitions/pagination.Page'
+      query:
+        description: Query matches name and description.
+        maxLength: 200
+        type: string
+    type: object
+  PlatformAlertCounts:
+    properties:
+      critical:
+        type: integer
+      warning:
+        type: integer
+    type: object
+  PlatformApplication:
+    properties:
+      cpus:
+        type: integer
+      event_subscribers:
+        type: integer
+      goroutines:
+        type: integer
+      heap_bytes:
+        type: integer
+      memory_bytes:
+        type: integer
+      reasons:
+        items:
+          type: string
+        type: array
+      started_at:
+        type: string
+      state:
+        type: string
+      uptime_seconds:
+        type: integer
+      version:
+        type: string
+    type: object
+  PlatformAuditFailures:
+    properties:
+      known:
+        type: boolean
+      operations:
+        items:
+          $ref: '#/definitions/PlatformOperationCount'
+        type: array
+      total:
+        type: integer
+      window_hours:
+        type: integer
+    type: object
+  PlatformAuth:
+    properties:
+      active_sessions:
+        type: integer
+      provider_ready:
+        type: boolean
+      reasons:
+        items:
+          type: string
+        type: array
+      revalidation_failing:
+        type: integer
+      sso:
+        type: boolean
+      state:
+        type: string
+    type: object
+  PlatformChannel:
+    properties:
+      accepted:
+        type: integer
+      failed:
+        type: integer
+      id:
+        type: string
+      pending:
+        type: integer
+      reasons:
+        items:
+          type: string
+        type: array
+      state:
+        type: string
+      suppressed:
+        type: integer
+    type: object
+  PlatformCollector:
+    properties:
+      completed:
+        type: integer
+      delayed:
+        type: integer
+      errors:
+        type: integer
+      id:
+        type: string
+      in_flight:
+        type: integer
+      interval_seconds:
+        type: number
+      last_refresh_at:
+        type: string
+      last_tick_at:
+        type: string
+      max_concurrent:
+        type: integer
+      reasons:
+        items:
+          type: string
+        type: array
+      running:
+        type: boolean
+      servers:
+        type: integer
+      started_at:
+        type: string
+      state:
+        type: string
+    type: object
+  PlatformContainerCounts:
+    properties:
+      running:
+        type: integer
+      stopped:
+        type: integer
+      total:
+        type: integer
+      unhealthy:
+        type: integer
+    type: object
+  PlatformDatabase:
+    properties:
+      idle:
+        type: integer
+      in_use:
+        type: integer
+      latency_ms:
+        type: number
+      open_connections:
+        type: integer
+      reachable:
+        type: boolean
+      reasons:
+        items:
+          type: string
+        type: array
+      state:
+        type: string
+      wait_count:
+        type: integer
+      wait_ms:
+        type: number
+    type: object
+  PlatformFleet:
+    properties:
+      alerts:
+        $ref: '#/definitions/PlatformAlertCounts'
+      by_state:
+        additionalProperties:
+          type: integer
+        type: object
+      containers:
+        $ref: '#/definitions/PlatformContainerCounts'
+      last_collection_at:
+        type: string
+      oldest_incident_at:
+        type: string
+      open_incidents:
+        type: integer
+      reasons:
+        items:
+          type: string
+        type: array
+      servers:
+        type: integer
+      state:
+        type: string
+    type: object
+  PlatformKeyOperations:
+    properties:
+      failed:
+        type: integer
+      running:
+        type: integer
+      succeeded:
+        type: integer
+    type: object
+  PlatformNotificationQueue:
+    properties:
+      outbox:
+        type: integer
+      outbox_oldest_at:
+        type: string
+      overdue:
+        type: integer
+      queued:
+        type: integer
+    type: object
+  PlatformNotifications:
+    properties:
+      by_status:
+        additionalProperties:
+          type: integer
+        type: object
+      channels:
+        items:
+          $ref: '#/definitions/PlatformChannel'
+        type: array
+      last_dispatch_at:
+        type: string
+      last_send_at:
+        type: string
+      queue:
+        $ref: '#/definitions/PlatformNotificationQueue'
+      reasons:
+        items:
+          type: string
+        type: array
+      state:
+        type: string
+      window_hours:
+        type: integer
+      workers:
+        type: integer
+      workers_running:
+        type: boolean
+    type: object
+  PlatformOperationCount:
+    properties:
+      count:
+        type: integer
+      last_at:
+        type: string
+      operation:
+        type: string
+    type: object
+  PlatformProblem:
+    properties:
+      component:
+        type: string
+      reasons:
+        items:
+          type: string
+        type: array
+      state:
+        type: string
+    type: object
+  PlatformRequestMinute:
+    properties:
+      at:
+        type: string
+      avg_ms:
+        type: number
+      client_errors:
+        type: integer
+      p95_ms:
+        type: number
+      requests:
+        type: integer
+      server_errors:
+        type: integer
+    type: object
+  PlatformRequests:
+    properties:
+      minutes:
+        items:
+          $ref: '#/definitions/PlatformRequestMinute'
+        type: array
+      reasons:
+        items:
+          type: string
+        type: array
+      since:
+        type: string
+      state:
+        type: string
+      window:
+        $ref: '#/definitions/PlatformRequestMinute'
+      window_minutes:
+        type: integer
+    type: object
+  PlatformRetention:
+    properties:
+      failed:
+        type: boolean
+      interval_seconds:
+        type: number
+      last_run_at:
+        type: string
+      reasons:
+        items:
+          type: string
+        type: array
+      removed:
+        type: integer
+      state:
+        type: string
+    type: object
+  PlatformStatus:
+    properties:
+      application:
+        $ref: '#/definitions/PlatformApplication'
+      audit_failures:
+        $ref: '#/definitions/PlatformAuditFailures'
+      auth:
+        $ref: '#/definitions/PlatformAuth'
+      collectors:
+        items:
+          $ref: '#/definitions/PlatformCollector'
+        type: array
+      database:
+        $ref: '#/definitions/PlatformDatabase'
+      fleet:
+        $ref: '#/definitions/PlatformFleet'
+      generated_at:
+        type: string
+      key_operations:
+        $ref: '#/definitions/PlatformKeyOperations'
+      notifications:
+        $ref: '#/definitions/PlatformNotifications'
+      problems:
+        items:
+          $ref: '#/definitions/PlatformProblem'
+        type: array
+      requests:
+        $ref: '#/definitions/PlatformRequests'
+      retention:
+        $ref: '#/definitions/PlatformRetention'
+      state:
+        description: |-
+          State is the worst state of the platform's own components (the
+          monitored environment is judged in fleet).
+        type: string
+    type: object
+  Preferences:
+    properties:
+      updated_at:
+        type: string
+      values:
+        type: object
+    type: object
+  PreferencesRequest:
+    properties:
+      values:
+        type: object
+    required:
+    - values
+    type: object
+  PushDevice:
+    properties:
+      created_at:
+        type: string
+      id:
+        type: integer
+      label:
+        type: string
+      last_error:
+        type: string
+      last_failure_at:
+        type: string
+      last_success_at:
+        type: string
+      token_sha256:
+        description: |-
+          TokenSHA256 (hex) lets a browser recognize its own device without the
+          API returning the token.
+        type: string
+    type: object
+  PushFirebase:
+    properties:
+      api_key:
+        type: string
+      app_id:
+        type: string
+      auth_domain:
+        type: string
+      messaging_sender_id:
+        type: string
+      project_id:
+        type: string
+      vapid_key:
+        type: string
+    type: object
+  PushStatus:
+    properties:
+      devices:
+        items:
+          $ref: '#/definitions/PushDevice'
+        type: array
+      enabled:
+        type: boolean
+      firebase:
+        $ref: '#/definitions/PushFirebase'
+    type: object
+  PushSubscribeRequest:
+    properties:
+      label:
+        maxLength: 100
+        type: string
+      previous_token_sha256:
+        description: |-
+          PreviousTokenSHA256 (hex) is the token this browser had before, when
+          Firebase replaced it: that device is removed.
+        type: string
+      token:
+        maxLength: 4096
+        type: string
+    required:
+    - token
+    type: object
+  PushTestResult:
+    properties:
+      duration_ms:
+        type: integer
+      error:
+        type: string
+      outcome:
+        enum:
+        - accepted
+        - failed
+        - rejected
+        - blocked
+        type: string
+      removed:
+        description: |-
+          Removed means the push service no longer knew the token and the
+          device was deleted.
+        type: boolean
+      response:
+        description: |-
+          Response is the start of the response body (printable text, at most
+          512 characters).
+        type: string
+      sent_at:
+        type: string
+      status:
+        description: Status is the HTTP status of the response (0 without a response).
+        type: integer
+    type: object
+  RemoveKeyRequest:
+    properties:
+      access:
+        $ref: '#/definitions/AccessRequest'
+      credential_id:
+        type: integer
+      remote_user:
+        maxLength: 32
+        type: string
+      server_id:
+        type: integer
+    required:
+    - credential_id
+    - remote_user
+    - server_id
+    type: object
+  Rotation:
+    properties:
+      credential:
+        $ref: '#/definitions/Credential'
+      operations:
+        items:
+          $ref: '#/definitions/github_com_raykavin_infra-lens_internal_usecase_keyinstall.Operation'
+        type: array
+      skipped:
+        items:
+          $ref: '#/definitions/RotationSkip'
+        type: array
+    type: object
+  RotationSkip:
+    properties:
+      name:
+        type: string
+      reason:
+        type: string
+      server_id:
+        type: integer
+    type: object
+  Server:
+    properties:
+      archived_at:
+        type: string
+      created_at:
+        type: string
+      credential:
+        $ref: '#/definitions/CredentialRef'
+      credential_id:
+        type: integer
+      description:
+        type: string
+      docker_enabled:
+        type: boolean
+      host:
+        type: string
+      host_key_fingerprint:
+        type: string
+      host_key_status:
+        type: string
+      host_key_verified_at:
+        type: string
+      id:
+        type: integer
+      monitoring_enabled:
+        type: boolean
+      name:
+        type: string
+      pending_host_key_fingerprint:
+        type: string
+      port:
+        type: integer
+      tags:
+        items:
+          type: string
+        type: array
+      updated_at:
+        type: string
+      username:
+        type: string
+    type: object
+  ServerDetail:
+    properties:
+      disks:
+        items:
+          $ref: '#/definitions/DiskIO'
+        type: array
+      filesystems:
+        items:
+          $ref: '#/definitions/Filesystem'
+        type: array
+      installations:
+        items:
+          $ref: '#/definitions/KeyInstallation'
+        type: array
+      interfaces:
+        items:
+          $ref: '#/definitions/NetInterface'
+        type: array
+      recent_collections:
+        items:
+          $ref: '#/definitions/Collection'
+        type: array
+      server:
+        $ref: '#/definitions/Server'
+      status:
+        $ref: '#/definitions/Status'
+    type: object
+  ServerDocker:
+    properties:
+      enabled:
+        type: boolean
+      server_id:
+        type: integer
+      status:
+        $ref: '#/definitions/DockerStatus'
+    type: object
+  ServerListItem:
+    properties:
+      archived_at:
+        type: string
+      created_at:
+        type: string
+      credential:
+        $ref: '#/definitions/CredentialRef'
+      credential_id:
+        type: integer
+      description:
+        type: string
+      docker:
+        allOf:
+        - $ref: '#/definitions/DockerSummary'
+        description: Docker is null when Docker monitoring is off for the server.
+      docker_enabled:
+        type: boolean
+      host:
+        type: string
+      host_key_fingerprint:
+        type: string
+      host_key_status:
+        type: string
+      host_key_verified_at:
+        type: string
+      id:
+        type: integer
+      monitoring_enabled:
+        type: boolean
+      name:
+        type: string
+      open_criticals:
+        type: integer
+      open_warnings:
+        type: integer
+      pending_host_key_fingerprint:
+        type: string
+      port:
+        type: integer
+      status:
+        $ref: '#/definitions/Status'
+      tags:
+        items:
+          type: string
+        type: array
+      updated_at:
+        type: string
+      username:
+        type: string
+    type: object
+  ServerRef:
+    properties:
+      host:
+        type: string
+      id:
+        type: integer
+      name:
+        type: string
+    type: object
+  ServerRequest:
+    properties:
+      credential_id:
+        type: integer
+      description:
+        maxLength: 500
+        type: string
+      host:
+        maxLength: 253
+        type: string
+      monitoring_enabled:
+        type: boolean
+      name:
+        maxLength: 100
+        type: string
+      port:
+        maximum: 65535
+        minimum: 1
+        type: integer
+      tags:
+        items:
+          type: string
+        maxItems: 20
+        type: array
+      username:
+        maxLength: 32
+        type: string
+    required:
+    - host
+    - name
+    - username
+    type: object
+  ServerSearchRequest:
+    properties:
+      archived_only:
+        type: boolean
+      credential_id:
+        type: integer
+      include_archived:
+        type: boolean
+      order:
+        enum:
+        - asc
+        - desc
+        type: string
+      page:
+        $ref: '#/definitions/pagination.Page'
+      problems_only:
+        type: boolean
+      query:
+        maxLength: 200
+        type: string
+      severity:
+        enum:
+        - warning
+        - critical
+        type: string
+      sort:
+        enum:
+        - name
+        - state
+        - cpu
+        - memory
+        - disk
+        - last_collection
+        - created_at
+        type: string
+      states:
+        items:
+          type: string
+        maxItems: 10
+        type: array
+      tags:
+        items:
+          type: string
+        maxItems: 20
+        type: array
+    type: object
+  Session:
+    properties:
+      expires_at:
+        type: string
+      permissions:
+        items:
+          type: string
+        type: array
+      profiles:
+        items:
+          type: string
+        type: array
+      roles:
+        items:
+          type: string
+        type: array
+      sso:
+        description: |-
+          SSO is false when no SSO is configured: every visitor is then the
+          default administrator and signing out has no effect.
+        type: boolean
+      user:
+        $ref: '#/definitions/SessionUser'
+    type: object
+  SessionUser:
+    properties:
+      email:
+        type: string
+      id:
+        type: integer
+      name:
+        type: string
+      subject:
+        description: Subject is the user's identifier in the SSO (the "sub" claim).
+        type: string
+      username:
+        type: string
+    type: object
+  SettingField:
+    properties:
+      inherited:
+        description: |-
+          Inherited applies without an override: the config.yml value, or the
+          global value for a server exception.
+        type: number
+      key:
+        example: monitoring.collect_interval
+        type: string
+      override:
+        type: number
+      per_server:
+        type: boolean
+      unit:
+        enum:
+        - seconds
+        - percent
+        - count
+        - points
+        - flag
+        type: string
+      value:
+        type: number
+    type: object
+  Settings:
+    properties:
+      fields:
+        items:
+          $ref: '#/definitions/SettingField'
+        type: array
+      problem:
+        description: |-
+          Problem explains stored overrides not applied at startup (config.yml
+          values apply until they are saved again).
+        type: string
+      updated_at:
+        type: string
+      updated_by:
+        type: string
+    type: object
+  SettingsRequest:
+    properties:
+      expected_updated_at:
+        description: |-
+          ExpectedUpdatedAt is the updated_at the change is based on, or
+          0001-01-01T00:00:00Z for a scope never saved. When set and someone
+          saved since, the request fails with 409 ERR_SETTINGS_CHANGED instead
+          of overwriting their change. Left out, the request overwrites.
+        type: string
+      overrides:
+        additionalProperties:
+          type: number
+        description: |-
+          Overrides maps keys to values (durations in seconds); null, like a
+          key left out, inherits.
+        type: object
+    required:
+    - overrides
+    type: object
+  Status:
+    properties:
+      architecture:
+        type: string
+      boot_time:
+        type: string
+      consecutive_failures:
+        type: integer
+      cpu_count:
+        type: integer
+      cpu_percent:
+        type: number
+      disk_max_avail_bytes:
+        type: integer
+      disk_max_mount:
+        type: string
+      disk_max_percent:
+        type: number
+      first_failure_at:
+        type: string
+      hostname:
+        type: string
+      iowait_percent:
+        type: number
+      kernel_version:
+        type: string
+      last_collection_at:
+        type: string
+      last_duration_ms:
+        type: integer
+      last_error_category:
+        type: string
+      last_error_message:
+        type: string
+      last_failure_at:
+        type: string
+      last_result:
+        type: string
+      last_sample_at:
+        type: string
+      last_success_at:
+        type: string
+      load1:
+        type: number
+      load5:
+        type: number
+      load15:
+        type: number
+      mem_avail_bytes:
+        type: integer
+      mem_total_bytes:
+        type: integer
+      memory_percent:
+        type: number
+      open_incident_id:
+        type: integer
+      os_name:
+        type: string
+      stale:
+        type: boolean
+      state:
+        type: string
+      swap_percent:
+        type: number
+      swap_total_bytes:
+        type: integer
+      swap_used_bytes:
+        type: integer
+      uptime_seconds:
+        type: integer
+    type: object
+  ToggleRequest:
+    properties:
+      enabled:
+        type: boolean
+    required:
+    - enabled
+    type: object
+  TrustHostKeyRequest:
+    properties:
+      fingerprint:
+        maxLength: 100
+        type: string
+    required:
+    - fingerprint
+    type: object
+  UpdateCredentialRequest:
+    properties:
+      description:
+        maxLength: 500
+        type: string
+      name:
+        maxLength: 100
+        type: string
+    required:
+    - name
+    type: object
+  Webhook:
+    properties:
+      created_at:
+        type: string
+      description:
+        type: string
+      enabled:
+        type: boolean
+      header_names:
+        items:
+          type: string
+        type: array
+      id:
+        type: integer
+      max_attempts:
+        type: integer
+      name:
+        type: string
+      timeout_seconds:
+        type: integer
+      updated_at:
+        type: string
+      updated_by:
+        type: string
+      url:
+        type: string
+    type: object
+  WebhookHeader:
+    properties:
+      name:
+        type: string
+      value:
+        description: Value null keeps the stored value (update). Values are never
+          returned.
+        type: string
+    type: object
+  WebhookPolicy:
+    properties:
+      max_attempts:
+        type: integer
+      max_headers:
+        type: integer
+      max_timeout_seconds:
+        type: integer
+      private_networks:
+        description: |-
+          PrivateNetworks are the only non-public networks (CIDR) webhooks may
+          reach (notifications.allowed_private_networks).
+        items:
+          type: string
+        type: array
+    type: object
+  WebhookRequest:
+    properties:
+      description:
+        type: string
+      enabled:
+        type: boolean
+      headers:
+        description: |-
+          Headers is the complete list of custom headers (at most 10). Absent
+          keeps every stored header (update); [] removes them all.
+        items:
+          $ref: '#/definitions/WebhookHeader'
+        type: array
+      max_attempts:
+        description: |-
+          MaxAttempts is the delivery attempts, first one included (1 to the
+          global limit).
+        type: integer
+      name:
+        type: string
+      secret:
+        description: |-
+          Secret signs every request (HMAC-SHA256, 16 to 256 printable ASCII
+          characters without spaces). Required on create; null or absent keeps
+          the stored secret on update. Never returned.
+        type: string
+      timeout_seconds:
+        description: TimeoutSeconds is the time limit of each attempt (1 to the global
+          limit).
+        type: integer
+      url:
+        description: |-
+          URL is http or https; private addresses only within
+          notifications.allowed_private_networks. Redirects are never followed.
+        type: string
+    required:
+    - max_attempts
+    - name
+    - timeout_seconds
+    - url
+    type: object
+  WebhookSearchRequest:
+    properties:
+      page:
+        $ref: '#/definitions/pagination.Page'
+      query:
+        description: Query matches name, description and URL.
+        maxLength: 200
+        type: string
+    type: object
+  WebhookTestResult:
+    properties:
+      delivery_id:
+        description: DeliveryID is the X-InfraLens-Delivery header of the request.
+        type: string
+      duration_ms:
+        type: integer
+      error:
+        type: string
+      outcome:
+        enum:
+        - accepted
+        - failed
+        - rejected
+        - blocked
+        type: string
+      response:
+        description: |-
+          Response is the start of the response body (printable text, at most
+          512 characters).
+        type: string
+      sent_at:
+        type: string
+      status:
+        description: Status is the HTTP status of the response (0 without a response).
+        type: integer
+    type: object
+  github_com_raykavin_infra-lens_internal_domain_docker.Mount:
+    properties:
+      destination:
+        type: string
+      read_only:
+        type: boolean
+      source:
+        type: string
+      type:
+        type: string
+    type: object
+  github_com_raykavin_infra-lens_internal_domain_docker.Network:
+    properties:
+      ip_address:
+        type: string
+      name:
+        type: string
+    type: object
+  github_com_raykavin_infra-lens_internal_domain_docker.Port:
+    properties:
+      container:
+        description: e.g. "80/tcp"
+        type: string
+      host_ip:
+        type: string
+      host_port:
+        type: string
+    type: object
+  github_com_raykavin_infra-lens_internal_domain_monitoring.AvailabilityReport:
+    properties:
+      availability_percent:
+        type: number
+      coverage_percent:
+        type: number
+      down_seconds:
+        type: integer
+      monitored_seconds:
+        type: integer
+      period_seconds:
+        type: integer
+      unmonitored_seconds:
+        type: integer
+    type: object
+  github_com_raykavin_infra-lens_internal_dto.Page-Alert:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/Alert'
+        type: array
+      has_next:
+        type: boolean
+      has_prev:
+        type: boolean
+      page:
+        type: integer
+      per_page:
+        type: integer
+      total:
+        type: integer
+      total_pages:
+        type: integer
+    type: object
+  github_com_raykavin_infra-lens_internal_dto.Page-AuditEvent:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/AuditEvent'
+        type: array
+      has_next:
+        type: boolean
+      has_prev:
+        type: boolean
+      page:
+        type: integer
+      per_page:
+        type: integer
+      total:
+        type: integer
+      total_pages:
+        type: integer
+    type: object
+  github_com_raykavin_infra-lens_internal_dto.Page-Container:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/Container'
+        type: array
+      has_next:
+        type: boolean
+      has_prev:
+        type: boolean
+      page:
+        type: integer
+      per_page:
+        type: integer
+      total:
+        type: integer
+      total_pages:
+        type: integer
+    type: object
+  github_com_raykavin_infra-lens_internal_dto.Page-Credential:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/Credential'
+        type: array
+      has_next:
+        type: boolean
+      has_prev:
+        type: boolean
+      page:
+        type: integer
+      per_page:
+        type: integer
+      total:
+        type: integer
+      total_pages:
+        type: integer
+    type: object
+  github_com_raykavin_infra-lens_internal_dto.Page-Delivery:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/Delivery'
+        type: array
+      has_next:
+        type: boolean
+      has_prev:
+        type: boolean
+      page:
+        type: integer
+      per_page:
+        type: integer
+      total:
+        type: integer
+      total_pages:
+        type: integer
+    type: object
+  github_com_raykavin_infra-lens_internal_dto.Page-Incident:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/Incident'
+        type: array
+      has_next:
+        type: boolean
+      has_prev:
+        type: boolean
+      page:
+        type: integer
+      per_page:
+        type: integer
+      total:
+        type: integer
+      total_pages:
+        type: integer
+    type: object
+  github_com_raykavin_infra-lens_internal_dto.Page-NotificationRule:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/NotificationRule'
+        type: array
+      has_next:
+        type: boolean
+      has_prev:
+        type: boolean
+      page:
+        type: integer
+      per_page:
+        type: integer
+      total:
+        type: integer
+      total_pages:
+        type: integer
+    type: object
+  github_com_raykavin_infra-lens_internal_dto.Page-ServerListItem:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/ServerListItem'
+        type: array
+      has_next:
+        type: boolean
+      has_prev:
+        type: boolean
+      page:
+        type: integer
+      per_page:
+        type: integer
+      total:
+        type: integer
+      total_pages:
+        type: integer
+    type: object
+  github_com_raykavin_infra-lens_internal_dto.Page-Webhook:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/Webhook'
+        type: array
+      has_next:
+        type: boolean
+      has_prev:
+        type: boolean
+      page:
+        type: integer
+      per_page:
+        type: integer
+      total:
+        type: integer
+      total_pages:
+        type: integer
+    type: object
+  github_com_raykavin_infra-lens_internal_port.AlertCounts:
+    properties:
+      critical:
+        type: integer
+      warning:
+        type: integer
+    type: object
+  github_com_raykavin_infra-lens_internal_port.ContainerBucket:
+    properties:
+      blk_read_rate:
+        type: number
+      blk_write_rate:
+        type: number
+      cpu_avg:
+        type: number
+      cpu_max:
+        type: number
+      mem_avg:
+        description: bytes
+        type: number
+      mem_max:
+        type: number
+      mem_percent_max:
+        type: number
+      net_rx_rate:
+        description: average bytes/s
+        type: number
+      net_tx_rate:
+        type: number
+      pids_max:
+        type: number
+      samples:
+        type: integer
+      start:
+        type: string
+    type: object
+  github_com_raykavin_infra-lens_internal_port.ContainerCounts:
+    properties:
+      running:
+        type: integer
+      stopped:
+        type: integer
+      total:
+        type: integer
+      unhealthy:
+        type: integer
+    type: object
+  github_com_raykavin_infra-lens_internal_port.ContainerTrendPoint:
+    properties:
+      cpu:
+        type: number
+      mem:
+        type: number
+      start:
+        type: string
+    type: object
+  github_com_raykavin_infra-lens_internal_port.DiskIOBucket:
+    properties:
+      device:
+        type: string
+      read_avg:
+        type: number
+      read_max:
+        type: number
+      start:
+        type: string
+      write_avg:
+        type: number
+      write_max:
+        type: number
+    type: object
+  github_com_raykavin_infra-lens_internal_port.FilesystemBucket:
+    properties:
+      inodes_max:
+        type: number
+      mount_point:
+        type: string
+      start:
+        type: string
+      used_avg:
+        type: number
+      used_max:
+        type: number
+    type: object
+  github_com_raykavin_infra-lens_internal_port.MetricBucket:
+    properties:
+      attempts:
+        type: integer
+      cpu_avg:
+        type: number
+      cpu_max:
+        type: number
+      failures:
+        type: integer
+      iowait_avg:
+        description: IowaitAvg is the CPU share waiting for I/O.
+        type: number
+      iowait_max:
+        type: number
+      load1_avg:
+        type: number
+      load1_max:
+        type: number
+      mem_avg:
+        type: number
+      mem_max:
+        type: number
+      start:
+        type: string
+      swap_avg:
+        type: number
+      swap_max:
+        type: number
+    type: object
+  github_com_raykavin_infra-lens_internal_port.MetricStats:
+    properties:
+      cpu_avg:
+        type: number
+      cpu_max:
+        type: number
+      iowait_avg:
+        type: number
+      iowait_max:
+        type: number
+      load1_avg:
+        type: number
+      load1_max:
+        type: number
+      mem_avg:
+        type: number
+      mem_max:
+        type: number
+      samples:
+        type: integer
+      swap_avg:
+        type: number
+      swap_max:
+        type: number
+    type: object
+  github_com_raykavin_infra-lens_internal_port.NetBucket:
+    properties:
+      drops:
+        type: integer
+      errors:
+        type: integer
+      interface:
+        type: string
+      rx_avg:
+        type: number
+      rx_max:
+        type: number
+      start:
+        type: string
+      tx_avg:
+        type: number
+      tx_max:
+        type: number
+    type: object
+  github_com_raykavin_infra-lens_internal_port.Overview:
+    properties:
+      alerts:
+        $ref: '#/definitions/github_com_raykavin_infra-lens_internal_port.AlertCounts'
+      by_state:
+        additionalProperties:
+          type: integer
+        type: object
+      containers:
+        $ref: '#/definitions/github_com_raykavin_infra-lens_internal_port.ContainerCounts'
+      cpu_avg:
+        type: number
+      cpu_max:
+        type: number
+      disk_avg:
+        type: number
+      disk_max:
+        type: number
+      last_collection_at:
+        type: string
+      memory_avg:
+        type: number
+      memory_max:
+        type: number
+      oldest_incident_at:
+        description: OldestIncidentAt is the start of the oldest open incident.
+        type: string
+      open_incidents:
+        type: integer
+      pressure:
+        additionalProperties:
+          items:
+            $ref: '#/definitions/github_com_raykavin_infra-lens_internal_port.Pressure'
+          type: array
+        description: 'cpu, memory, disk: top servers'
+        type: object
+      servers:
+        type: integer
+    type: object
+  github_com_raykavin_infra-lens_internal_port.Pressure:
+    properties:
+      mount:
+        description: disk only
+        type: string
+      name:
+        type: string
+      server_id:
+        type: integer
+      value:
+        type: number
+    type: object
+  github_com_raykavin_infra-lens_internal_port.TrendPoint:
+    properties:
+      cpu:
+        type: number
+      mem:
+        type: number
+      start:
+        type: string
+    type: object
+  github_com_raykavin_infra-lens_internal_usecase_keyinstall.Operation:
+    properties:
+      credential_id:
+        type: integer
+      finished_at:
+        type: string
+      id:
+        type: string
+      kind:
+        type: string
+      message:
+        type: string
+      remote_user:
+        type: string
+      server_id:
+        type: integer
+      server_name:
+        type: string
+      started_at:
+        type: string
+      status:
+        type: string
+      steps:
+        items:
+          $ref: '#/definitions/github_com_raykavin_infra-lens_internal_usecase_keyinstall.Step'
+        type: array
+    type: object
+  github_com_raykavin_infra-lens_internal_usecase_keyinstall.Step:
+    properties:
+      message:
+        type: string
+      name:
+        type: string
+      status:
+        type: string
+    type: object
+  github_com_raykavin_infra-lens_internal_usecase_query.ContainerHistory:
+    properties:
+      bucket_seconds:
+        type: integer
+      from:
+        type: string
+      points:
+        items:
+          $ref: '#/definitions/github_com_raykavin_infra-lens_internal_port.ContainerBucket'
+        type: array
+      to:
+        type: string
+    type: object
+  github_com_raykavin_infra-lens_internal_usecase_query.History:
+    properties:
+      availability:
+        $ref: '#/definitions/github_com_raykavin_infra-lens_internal_domain_monitoring.AvailabilityReport'
+      bucket_seconds:
+        type: integer
+      disks:
+        description: |-
+          Disks and Networks list only buckets with samples; missing buckets
+          are gaps.
+        items:
+          $ref: '#/definitions/github_com_raykavin_infra-lens_internal_port.DiskIOBucket'
+        type: array
+      filesystems:
+        items:
+          $ref: '#/definitions/github_com_raykavin_infra-lens_internal_port.FilesystemBucket'
+        type: array
+      from:
+        type: string
+      incidents:
+        description: |-
+          Incidents are the outages overlapping the period (end is the
+          current time for an open incident); Reboots are the boot times
+          inside it.
+        items:
+          $ref: '#/definitions/github_com_raykavin_infra-lens_internal_usecase_query.Outage'
+        type: array
+      metrics:
+        items:
+          $ref: '#/definitions/github_com_raykavin_infra-lens_internal_port.MetricBucket'
+        type: array
+      networks:
+        items:
+          $ref: '#/definitions/github_com_raykavin_infra-lens_internal_port.NetBucket'
+        type: array
+      reboots:
+        items:
+          type: string
+        type: array
+      stats:
+        $ref: '#/definitions/github_com_raykavin_infra-lens_internal_port.MetricStats'
+      to:
+        type: string
+    type: object
+  github_com_raykavin_infra-lens_internal_usecase_query.Outage:
+    properties:
+      end:
+        type: string
+      id:
+        type: integer
+      open:
+        type: boolean
+      start:
+        type: string
+    type: object
+  github_com_raykavin_infra-lens_internal_usecase_query.Trends-github_com_raykavin_infra-lens_internal_port_ContainerTrendPoint:
+    properties:
+      bucket_seconds:
+        type: integer
+      from:
+        type: string
+      series:
+        additionalProperties:
+          items:
+            $ref: '#/definitions/github_com_raykavin_infra-lens_internal_port.ContainerTrendPoint'
+          type: array
+        type: object
+      to:
+        type: string
+    type: object
+  github_com_raykavin_infra-lens_internal_usecase_query.Trends-github_com_raykavin_infra-lens_internal_port_TrendPoint:
+    properties:
+      bucket_seconds:
+        type: integer
+      from:
+        type: string
+      series:
+        additionalProperties:
+          items:
+            $ref: '#/definitions/github_com_raykavin_infra-lens_internal_port.TrendPoint'
+          type: array
+        type: object
+      to:
+        type: string
+    type: object
+  pagination.Page:
+    properties:
+      page:
+        type: integer
+      per_page:
+        type: integer
+    type: object
+  respond.APIError:
+    properties:
+      code:
+        type: string
+      details: {}
+      message:
+        type: string
+    type: object
+  respond.Response:
+    properties:
+      data: {}
+      errors:
+        items:
+          $ref: '#/definitions/respond.APIError'
+        type: array
+      message:
+        type: string
+      success:
+        type: boolean
+    type: object
+info:
+  contact: {}
+  description: Continuous monitoring of Linux servers over SSH. Sign-in goes through
+    the SSO (OIDC, GET /auth/login); the browser holds only the HttpOnly session cookie.
+    Every route except login, callback and logout needs a session and the permission
+    of its operation (401 without a session, 403 without the permission). Mutating
+    requests need the csrf_token cookie echoed in the X-CSRF-Token header.
+  title: infra-lens API
+  version: "1.0"
+paths:
+  /access:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/AccessCatalog'
+              type: object
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Get the role and permission catalog
+      tags:
+      - access
+  /account/preferences:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/Preferences'
+              type: object
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Get my preferences
+      tags:
+      - account
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: Keys to set (null removes)
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/PreferencesRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/Preferences'
+              type: object
+        "400":
+          description: invalid key or document too large
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission or CSRF token
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Change my preferences
+      tags:
+      - account
+  /account/push:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/PushStatus'
+              type: object
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Get my push devices
+      tags:
+      - account
+  /account/push/subscriptions:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: FCM token, the previous one's SHA-256 and a label
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/PushSubscribeRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/PushDevice'
+              type: object
+        "400":
+          description: invalid token
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission or CSRF token
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "409":
+          description: device limit reached
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "422":
+          description: push is not configured (no Firebase)
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Enable push in this browser
+      tags:
+      - account
+  /account/push/subscriptions/{id}:
+    delete:
+      parameters:
+      - description: Device ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission or CSRF token
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "404":
+          description: not one of my devices
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Revoke a push device
+      tags:
+      - account
+  /account/push/subscriptions/{id}/test:
+    post:
+      parameters:
+      - description: Device ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/PushTestResult'
+              type: object
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission or CSRF token
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "404":
+          description: not one of my devices
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "422":
+          description: push is not configured (no Firebase)
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Send a test notification
+      tags:
+      - account
+  /alerts/{id}:
+    get:
+      parameters:
+      - description: Alert ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/AlertDetail'
+              type: object
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission (or CSRF token on mutating requests)
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Get an alert
+      tags:
+      - monitoring
+  /alerts/search:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Filters and page
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/AlertSearchRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_raykavin_infra-lens_internal_dto.Page-Alert'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission (or CSRF token on mutating requests)
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Search alerts
+      tags:
+      - monitoring
+  /audit/search:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Query and page
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/AuditSearchRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_raykavin_infra-lens_internal_dto.Page-AuditEvent'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission (or CSRF token on mutating requests)
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Search audit events
+      tags:
+      - audit
+  /auth/callback:
+    get:
+      responses:
+        "302":
+          description: Found
+      summary: SSO login callback
+      tags:
+      - auth
+  /auth/login:
+    get:
+      parameters:
+      - description: Path to return to after login (same application only)
+        in: query
+        name: redirect_uri
+        type: string
+      responses:
+        "302":
+          description: Found
+      summary: Start an SSO login
+      tags:
+      - auth
+  /auth/logout:
+    post:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/Logout'
+              type: object
+        "403":
+          description: missing CSRF token
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Log out
+      tags:
+      - auth
+  /auth/session:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/Session'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Current session
+      tags:
+      - auth
+  /containers/{id}:
+    get:
+      parameters:
+      - description: Container ID (infra-lens)
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/ContainerDetail'
+              type: object
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission (or CSRF token on mutating requests)
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Get a container
+      tags:
+      - docker
+  /containers/{id}/history:
+    get:
+      parameters:
+      - description: Container ID (infra-lens)
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: RFC 3339 start
+        in: query
+        name: from
+        required: true
+        type: string
+      - description: RFC 3339 end
+        in: query
+        name: to
+        required: true
+        type: string
+      - description: Maximum points (1-1000, default 300)
+        in: query
+        name: max_points
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_raykavin_infra-lens_internal_usecase_query.ContainerHistory'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission (or CSRF token on mutating requests)
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Container metrics history
+      tags:
+      - docker
+  /containers/{id}/policy:
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: Container ID (infra-lens)
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Preferences
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/ContainerPolicyRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/ContainerPolicyRequest'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission (or CSRF token on mutating requests)
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Set container preferences
+      tags:
+      - docker
+  /containers/search:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Filters, sort and page
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/ContainerSearchRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_raykavin_infra-lens_internal_dto.Page-Container'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission (or CSRF token on mutating requests)
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Search containers
+      tags:
+      - docker
+  /containers/trends:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Container IDs and window
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/ContainerTrendRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_raykavin_infra-lens_internal_usecase_query.Trends-github_com_raykavin_infra-lens_internal_port_ContainerTrendPoint'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission (or CSRF token on mutating requests)
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Container sparklines
+      tags:
+      - docker
+  /credentials/{id}:
+    delete:
+      parameters:
+      - description: Credential ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission (or CSRF token on mutating requests)
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "409":
+          description: Credential in use
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Delete a credential
+      tags:
+      - credentials
+    get:
+      parameters:
+      - description: Credential ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/CredentialDetail'
+              type: object
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission (or CSRF token on mutating requests)
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Get a credential
+      tags:
+      - credentials
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: Credential ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Name and description
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/UpdateCredentialRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/Credential'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission (or CSRF token on mutating requests)
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "409":
+          description: Name already in use
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Update a credential
+      tags:
+      - credentials
+  /credentials/{id}/public-key:
+    get:
+      parameters:
+      - description: Credential ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - text/plain
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: string
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission (or CSRF token on mutating requests)
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Download the public key
+      tags:
+      - credentials
+  /credentials/{id}/rotate:
+    post:
+      parameters:
+      - description: Credential ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/Rotation'
+              type: object
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission (or CSRF token on mutating requests)
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "409":
+          description: Credential disabled
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Rotate a credential
+      tags:
+      - credentials
+  /credentials/{id}/status:
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: Credential ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: enabled
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/ToggleRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/Credential'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission (or CSRF token on mutating requests)
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Enable or disable a credential
+      tags:
+      - credentials
+  /credentials/generate:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Names
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/GenerateCredentialsRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/Credential'
+                  type: array
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission (or CSRF token on mutating requests)
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "409":
+          description: Name already in use
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Generate key pairs
+      tags:
+      - credentials
+  /credentials/import:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Key
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/ImportCredentialRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/Credential'
+              type: object
+        "400":
+          description: Invalid key or passphrase
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission (or CSRF token on mutating requests)
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "409":
+          description: Name already in use
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Import a private key
+      tags:
+      - credentials
+  /credentials/search:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Filters and page
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/CredentialSearchRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_raykavin_infra-lens_internal_dto.Page-Credential'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission (or CSRF token on mutating requests)
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Search SSH credentials
+      tags:
+      - credentials
+  /events:
+    get:
+      produces:
+      - text/event-stream
+      responses:
+        "200":
+          description: event stream
+          schema:
+            type: string
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission (or CSRF token on mutating requests)
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Change notifications (SSE)
+      tags:
+      - system
+  /incidents/{id}:
+    get:
+      parameters:
+      - description: Incident ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/Incident'
+              type: object
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission (or CSRF token on mutating requests)
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Get an incident
+      tags:
+      - monitoring
+  /incidents/search:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Filters and page
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/IncidentSearchRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_raykavin_infra-lens_internal_dto.Page-Incident'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission (or CSRF token on mutating requests)
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Search incidents
+      tags:
+      - monitoring
+  /key-operations/{id}:
+    get:
+      parameters:
+      - description: Operation ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_raykavin_infra-lens_internal_usecase_keyinstall.Operation'
+              type: object
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission (or CSRF token on mutating requests)
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Get a key operation
+      tags:
+      - key-operations
+  /key-operations/install:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Target, key and temporary access
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/InstallKeyRequest'
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_raykavin_infra-lens_internal_usecase_keyinstall.Operation'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission (or CSRF token on mutating requests)
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "409":
+          description: Host key not trusted
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Install a public key on a server
+      tags:
+      - key-operations
+  /key-operations/install-bulk:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Servers, key and temporary access
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/BulkInstallKeyRequest'
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/BulkInstall'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission (or CSRF token on mutating requests)
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Install a public key on several servers
+      tags:
+      - key-operations
+  /key-operations/remove:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Target, key and optional temporary access
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/RemoveKeyRequest'
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_raykavin_infra-lens_internal_usecase_keyinstall.Operation'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission (or CSRF token on mutating requests)
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "409":
+          description: Host key not trusted or key in use for monitoring
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Remove a public key from a server
+      tags:
+      - key-operations
+  /notification-deliveries/{id}:
+    get:
+      parameters:
+      - description: Delivery ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/DeliveryDetail'
+              type: object
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Get a notification delivery
+      tags:
+      - notifications
+  /notification-deliveries/search:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Filters and page
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/DeliverySearchRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_raykavin_infra-lens_internal_dto.Page-Delivery'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission or CSRF token
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Search notification deliveries
+      tags:
+      - notifications
+  /notification-rules:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Rule
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/NotificationRuleRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/NotificationRule'
+              type: object
+        "400":
+          description: invalid field
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission or CSRF token
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "409":
+          description: name already in use
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Create a notification rule
+      tags:
+      - notifications
+  /notification-rules/{id}:
+    delete:
+      parameters:
+      - description: Rule ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission or CSRF token
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Delete a notification rule
+      tags:
+      - notifications
+    get:
+      parameters:
+      - description: Rule ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/NotificationRule'
+              type: object
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Get a notification rule
+      tags:
+      - notifications
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: Rule ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Rule
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/NotificationRuleRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/NotificationRule'
+              type: object
+        "400":
+          description: invalid field
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission or CSRF token
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "409":
+          description: name already in use
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Change a notification rule
+      tags:
+      - notifications
+  /notification-rules/recipients:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/NotificationRecipient'
+                  type: array
+              type: object
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: List notification recipients
+      tags:
+      - notifications
+  /notification-rules/search:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Filters and page
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/NotificationRuleSearchRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_raykavin_infra-lens_internal_dto.Page-NotificationRule'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission or CSRF token
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Search notification rules
+      tags:
+      - notifications
+  /overview:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_raykavin_infra-lens_internal_port.Overview'
+              type: object
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission (or CSRF token on mutating requests)
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Fleet overview
+      tags:
+      - monitoring
+  /platform/status:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/PlatformStatus'
+              type: object
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission (or CSRF token on mutating requests)
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Operations view of the platform
+      tags:
+      - platform
+  /servers:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Server
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/ServerRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/Server'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission (or CSRF token on mutating requests)
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "409":
+          description: Name already in use
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Register a server
+      tags:
+      - servers
+  /servers/{id}:
+    get:
+      parameters:
+      - description: Server ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/ServerDetail'
+              type: object
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission (or CSRF token on mutating requests)
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Get a server
+      tags:
+      - servers
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: Server ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Server
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/ServerRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/Server'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission (or CSRF token on mutating requests)
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "409":
+          description: Name already in use
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Update a server
+      tags:
+      - servers
+  /servers/{id}/archive:
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: Server ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: enabled = archived
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/ToggleRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/Server'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission (or CSRF token on mutating requests)
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Archive or restore a server
+      tags:
+      - servers
+  /servers/{id}/docker:
+    get:
+      parameters:
+      - description: Server ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/ServerDocker'
+              type: object
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission (or CSRF token on mutating requests)
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Docker state of a server
+      tags:
+      - docker
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: Server ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Enabled
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/ToggleRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/Server'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission (or CSRF token on mutating requests)
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Enable or disable Docker monitoring
+      tags:
+      - docker
+  /servers/{id}/history:
+    get:
+      parameters:
+      - description: Server ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: RFC 3339 start
+        in: query
+        name: from
+        required: true
+        type: string
+      - description: RFC 3339 end
+        in: query
+        name: to
+        required: true
+        type: string
+      - description: Maximum points (1-1000, default 300)
+        in: query
+        name: max_points
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_raykavin_infra-lens_internal_usecase_query.History'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission (or CSRF token on mutating requests)
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Server metrics history
+      tags:
+      - servers
+  /servers/{id}/host-key/scan:
+    post:
+      parameters:
+      - description: Server ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/HostKeyCheck'
+              type: object
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission (or CSRF token on mutating requests)
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "502":
+          description: Server unreachable
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Check the server host key
+      tags:
+      - servers
+  /servers/{id}/host-key/trust:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Server ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Checked fingerprint
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/TrustHostKeyRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/Server'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission (or CSRF token on mutating requests)
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "409":
+          description: Fingerprint differs from the presented key
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Trust the presented host key
+      tags:
+      - servers
+  /servers/{id}/monitoring:
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: Server ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: enabled
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/ToggleRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/Server'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission (or CSRF token on mutating requests)
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Enable or disable monitoring
+      tags:
+      - servers
+  /servers/{id}/settings:
+    get:
+      parameters:
+      - description: Server ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/Settings'
+              type: object
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Get a server's setting exceptions
+      tags:
+      - settings
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Server ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Every exception (keys left out or null inherit)
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/SettingsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/Settings'
+              type: object
+        "400":
+          description: invalid value; details.field is the setting key
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission or CSRF token
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "409":
+          description: 'ERR_SETTINGS_CHANGED: saved by someone else after expected_updated_at'
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Change a server's setting exceptions
+      tags:
+      - settings
+  /servers/{id}/test-connection:
+    post:
+      parameters:
+      - description: Server ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/ConnectionResult'
+              type: object
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission (or CSRF token on mutating requests)
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Test the SSH connection
+      tags:
+      - servers
+  /servers/search:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Filters, sort and page
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/ServerSearchRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_raykavin_infra-lens_internal_dto.Page-ServerListItem'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission (or CSRF token on mutating requests)
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Search servers
+      tags:
+      - servers
+  /servers/tags:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  items:
+                    type: string
+                  type: array
+              type: object
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission (or CSRF token on mutating requests)
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: List server tags
+      tags:
+      - servers
+  /servers/trends:
+    get:
+      parameters:
+      - description: Window in minutes (15-1440, default 60)
+        in: query
+        name: minutes
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_raykavin_infra-lens_internal_usecase_query.Trends-github_com_raykavin_infra-lens_internal_port_TrendPoint'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission (or CSRF token on mutating requests)
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Server sparklines
+      tags:
+      - monitoring
+  /settings:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/Settings'
+              type: object
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Get the operational settings
+      tags:
+      - settings
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Every override (keys left out or null inherit)
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/SettingsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/Settings'
+              type: object
+        "400":
+          description: invalid value; details.field is the setting key
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission or CSRF token
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "409":
+          description: 'ERR_SETTINGS_CHANGED: saved by someone else after expected_updated_at'
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Change the operational settings
+      tags:
+      - settings
+  /system:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission (or CSRF token on mutating requests)
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Operational settings and collector state
+      tags:
+      - system
+  /webhooks:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Webhook (secret required)
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/WebhookRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/Webhook'
+              type: object
+        "400":
+          description: invalid field
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission or CSRF token
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "409":
+          description: name already in use
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Create a webhook
+      tags:
+      - notifications
+  /webhooks/{id}:
+    delete:
+      parameters:
+      - description: Webhook ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission or CSRF token
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Delete a webhook
+      tags:
+      - notifications
+    get:
+      parameters:
+      - description: Webhook ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/Webhook'
+              type: object
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Get a webhook
+      tags:
+      - notifications
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: Webhook ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Webhook (secret and header values optional)
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/WebhookRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/Webhook'
+              type: object
+        "400":
+          description: invalid field
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission or CSRF token
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "409":
+          description: name already in use
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Change a webhook
+      tags:
+      - notifications
+  /webhooks/{id}/test:
+    post:
+      parameters:
+      - description: Webhook ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/WebhookTestResult'
+              type: object
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission or CSRF token
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Send a test event
+      tags:
+      - notifications
+  /webhooks/policy:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/WebhookPolicy'
+              type: object
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Get the webhook limits
+      tags:
+      - notifications
+  /webhooks/search:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Filters and page
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/WebhookSearchRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_raykavin_infra-lens_internal_dto.Page-Webhook'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission or CSRF token
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Search webhooks
+      tags:
+      - notifications
+swagger: "2.0"
