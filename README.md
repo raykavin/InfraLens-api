@@ -5,7 +5,7 @@
   <img src="https://raw.githubusercontent.com/raykavin/InfraLens/main/docs/images/logo.svg" alt="InfraLens logo" width="420">
 </picture>
 
-[Platform](https://github.com/raykavin/InfraLens) | [Web UI](https://github.com/raykavin/InfraLens-web) | [Server install](https://github.com/raykavin/InfraLens-deploy/blob/main/docker/README.md) | [Swagger](internal/adapter/inbound/http/docs/swagger.yaml)
+[Platform](https://github.com/raykavin/InfraLens) | [Web UI](https://github.com/raykavin/InfraLens-web) | [Server install](https://github.com/raykavin/InfraLens-deploy#readme) | [Swagger](internal/adapter/inbound/http/docs/swagger.yaml)
 
 [![Go](https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white)](go.mod)
 [![Gin](https://img.shields.io/badge/Gin-HTTP-008ECF?logo=go&logoColor=white)](internal/adapter/inbound/http)
