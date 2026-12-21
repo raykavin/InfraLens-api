@@ -1,211 +1,239 @@
+// Package auth signs users in with a local username and password and
+// resolves their server-side sessions. Passwords exist only as argon2id
+// hashes; the browser holds an opaque session token in an HttpOnly cookie.
+// Permissions come from the user's profile (internal/domain/access), read
+// at every request, so a profile change or a disabled account applies at
+// once.
 package auth
 
 import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/raykavin/infra-lens/internal/domain/access"
 	"github.com/raykavin/infra-lens/internal/domain/entity"
 	"github.com/raykavin/infra-lens/internal/domain/errs"
 	"github.com/raykavin/infra-lens/internal/port"
+	"github.com/raykavin/infra-lens/internal/usecase/audit"
 )
 
 var (
-	// ErrLoginInvalid: unknown, reused, expired or foreign login request, or a failed exchange/nonce check.
-	ErrLoginInvalid = errors.New("login request invalid or expired")
-	// ErrNoAccess: the user has no SSO role the platform recognizes.
-	ErrNoAccess = errors.New("no recognized role")
+	// ErrInvalidCredentials: unknown username, wrong password or an account
+	// locked after repeated wrong passwords; one answer for all, so nobody
+	// learns which usernames exist.
+	ErrInvalidCredentials = errors.New("invalid username or password")
+	// ErrDisabled: the password is right, but the account is disabled.
+	ErrDisabled = errors.New("account disabled")
 	// ErrUnauthenticated: no valid session.
 	ErrUnauthenticated = errors.New("no valid session")
+	// ErrSetupDone: the first access already created the administrator.
+	ErrSetupDone = errors.New("first access already done")
 )
 
-// The default administrator is who every visitor is when no SSO is
-// configured. Its role is in no SSO mapping, so once an SSO is set up its
-// sessions are denied like any user without a recognized role.
-const (
-	DefaultAdminRole = "infra-lens:default-admin"
-	defaultIssuer    = "infra-lens:local"
-)
-
-// DefaultMapping is the role mapping without SSO: the default
-// administrator's role and nothing else.
-func DefaultMapping() access.Mapping { return access.Mapping{access.Admin: {DefaultAdminRole}} }
-
-// Config of the session policy.
+// Config of the sign-in and session policy.
 type Config struct {
-	Mapping access.Mapping
 	// IdleTimeout ends a session without requests; AbsoluteTimeout caps its life.
 	IdleTimeout, AbsoluteTimeout time.Duration
-	// RevalidateInterval is how often roles and account status are checked
-	// with the provider (refresh grant); RevalidateGrace is how long a
-	// session survives provider outages beyond that before it ends.
-	RevalidateInterval, RevalidateGrace time.Duration
-	// LoginTTL is how long a started login may take.
-	LoginTTL time.Duration
+	// MaxFailures wrong passwords in a row lock the account for LockDuration.
+	MaxFailures  int
+	LockDuration time.Duration
 }
 
-// Principal is the authenticated user of a request and their effective access.
+// Principal is the authenticated user of a request and their access.
 type Principal struct {
 	UserID, SessionID uint
-	Subject, Name     string
-	Email, Username   string
-	// Roles are the recognized SSO roles; Permissions derive from them.
-	Roles       []string
-	Profiles    []access.Profile
-	Permissions []access.Permission
-	ExpiresAt   time.Time
+	Username, Name    string
+	Email             string
+	Profile           access.Profile
+	Permissions       []access.Permission
+	ExpiresAt         time.Time
 }
 
-// Service runs logins and resolves sessions.
+// Session is an opened session: the opaque token for the cookie, its
+// absolute expiry and how long it lasts from now (measured on the service's
+// clock, so the cookie and the stored session agree).
+type Session struct {
+	Token     string
+	ExpiresAt time.Time
+	TTL       time.Duration
+}
+
+// Service signs users in and resolves sessions.
 type Service struct {
 	Users    port.UserRepository
 	Sessions port.SessionRepository
-	Logins   port.LoginRequestRepository
-	IdP      port.IdentityProvider
-	Enc      port.Encryptor
+	Hasher   port.PasswordHasher
 	Tx       port.TransactionRunner
+	Audit    *audit.Recorder
 	Log      port.Logger
 	Now      func() time.Time
 	Cfg      Config
+
+	dummyOnce sync.Once
+	dummy     string
 }
 
-// StartLogin creates a single-use login request and returns the provider
-// URL and the browser binding token (to be set in an HttpOnly cookie).
-func (s *Service) StartLogin(ctx context.Context, returnTo string) (authURL, browser string, err error) {
-	state, verifier, nonce, browser := token(), token(), token(), token()
-	authURL, err = s.IdP.AuthURL(ctx, state, verifier, nonce)
+// Login checks a username and password and opens a session. A wrong
+// password counts towards the account's lock.
+func (s *Service) Login(ctx context.Context, username, password, userAgent string) (*Session, error) {
+	u, err := s.Users.GetByUsername(ctx, access.NormalizeUsername(username))
+	if errors.Is(err, errs.ErrNotFound) {
+		s.verifyDummy(password) // the same work as a known user: no timing tells them apart
+		return nil, ErrInvalidCredentials
+	}
 	if err != nil {
-		return "", "", err
+		return nil, err
 	}
-	encVerifier, err := s.Enc.Encrypt([]byte(verifier))
-	if err != nil {
-		return "", "", fmt.Errorf("encrypt verifier: %w", err)
+	now := s.Now()
+	if u.PasswordHash == "" {
+		s.verifyDummy(password)
+		return nil, ErrInvalidCredentials
 	}
-	req := &entity.LoginRequest{
-		StateHash:   hash(state),
-		BrowserHash: hash(browser),
-		NonceHash:   hash(nonce),
-		Verifier:    encVerifier,
-		ReturnTo:    SafeReturnTo(returnTo),
-		ExpiresAt:   s.Now().Add(s.Cfg.LoginTTL),
+	ok := s.Hasher.Verify(u.PasswordHash, password)
+	if u.LockedUntil != nil && now.Before(*u.LockedUntil) {
+		return nil, ErrInvalidCredentials // even the right password waits for the lock to end
 	}
-	if err := s.Logins.Create(ctx, req); err != nil {
-		return "", "", err
+	if !ok {
+		s.fail(ctx, u, now)
+		return nil, ErrInvalidCredentials
 	}
-	return authURL, browser, nil
+	if u.Disabled() {
+		return nil, ErrDisabled
+	}
+	if err := s.Users.RecordLogin(ctx, u.ID, now); err != nil {
+		return nil, err
+	}
+	return s.open(ctx, now, u.ID, userAgent)
 }
 
-// CompleteLogin validates the callback, verifies the identity and opens a
-// session. It returns the opaque session token, where to go next and the
-// absolute expiry.
-func (s *Service) CompleteLogin(ctx context.Context, state, code, browser, userAgent string) (string, string, time.Time, error) {
-	req, err := s.Logins.Take(ctx, hash(state))
-	if err != nil {
-		if errors.Is(err, errs.ErrNotFound) {
-			return "", "", time.Time{}, ErrLoginInvalid
+// fail counts a wrong password, locking the account at the limit.
+func (s *Service) fail(ctx context.Context, u *entity.User, now time.Time) {
+	failures := u.FailedLogins + 1
+	var until *time.Time
+	if failures >= s.Cfg.MaxFailures {
+		t := now.Add(s.Cfg.LockDuration)
+		until, failures = &t, 0
+		s.Log.WithField("user_id", u.ID).Warn("account locked after repeated wrong passwords")
+	}
+	if err := s.Users.RecordFailure(ctx, u.ID, failures, until); err != nil {
+		s.Log.WithError(err).Warn("recording a failed sign-in failed")
+	}
+}
+
+// verifyDummy spends the time of a real verification.
+func (s *Service) verifyDummy(password string) {
+	s.dummyOnce.Do(func() {
+		h, err := s.Hasher.Hash(token())
+		if err == nil {
+			s.dummy = h
 		}
-		return "", "", time.Time{}, err
-	}
-	now := s.Now()
-	if now.After(req.ExpiresAt) || subtle.ConstantTimeCompare(req.BrowserHash, hash(browser)) != 1 {
-		return "", "", time.Time{}, ErrLoginInvalid
-	}
-	verifier, err := s.Enc.Decrypt(req.Verifier)
-	if err != nil {
-		return "", "", time.Time{}, fmt.Errorf("decrypt verifier: %w", err)
-	}
-	id, err := s.IdP.Exchange(ctx, code, string(verifier))
-	if err != nil {
-		return "", "", time.Time{}, fmt.Errorf("%w: %v", ErrLoginInvalid, err)
-	}
-	if subtle.ConstantTimeCompare(hash(id.Nonce), req.NonceHash) != 1 {
-		return "", "", time.Time{}, fmt.Errorf("%w: nonce mismatch", ErrLoginInvalid)
-	}
-	if len(s.Cfg.Mapping.Profiles(id.Roles)) == 0 {
-		return "", "", time.Time{}, ErrNoAccess
-	}
-	user := &entity.User{
-		Issuer:         id.Issuer,
-		Subject:        id.Subject,
-		Name:           id.Name,
-		Email:          id.Email,
-		Username:       id.Username,
-		Roles:          id.Roles,
-		RolesCheckedAt: now,
-		LastLoginAt:    now,
-		CreatedAt:      now,
-		UpdatedAt:      now,
-	}
-	tok, expires, err := s.startSession(ctx, now, user, id.Tokens, userAgent)
-	return tok, req.ReturnTo, expires, err
+	})
+	s.Hasher.Verify(s.dummy, password)
 }
 
-// SSO reports whether users sign in through an SSO; without one, every
-// visitor is the default administrator (OpenDefault).
-func (s *Service) SSO() bool { return s.IdP != nil }
-
-// OpenDefault opens a session for the default administrator. Only without
-// SSO: with one, sessions come from it alone.
-func (s *Service) OpenDefault(ctx context.Context, userAgent string) (string, time.Time, error) {
-	if s.SSO() {
-		return "", time.Time{}, ErrUnauthenticated
-	}
-	now := s.Now()
-	user := &entity.User{
-		Issuer:         defaultIssuer,
-		Subject:        "admin",
-		Name:           "Administrador padrão",
-		Username:       "admin",
-		Roles:          entity.Roles{DefaultAdminRole},
-		RolesCheckedAt: now,
-		LastLoginAt:    now,
-		CreatedAt:      now,
-		UpdatedAt:      now,
-	}
-	return s.startSession(ctx, now, user, port.TokenSet{}, userAgent) // no tokens: nothing to revalidate
+// SetupRequired reports whether the first access is still pending: no
+// account has a password yet.
+func (s *Service) SetupRequired(ctx context.Context) (bool, error) {
+	done, err := s.Users.AnyPassword(ctx)
+	return !done, err
 }
 
-// startSession saves the user and opens a session holding ts. It returns
-// the opaque session token and the absolute expiry.
-func (s *Service) startSession(ctx context.Context, now time.Time, user *entity.User, ts port.TokenSet, userAgent string) (string, time.Time, error) {
-	if err := s.Users.Upsert(ctx, user); err != nil {
-		return "", time.Time{}, err
+// SetupInput is the administrator the first access creates.
+type SetupInput struct {
+	Username, Name, Password string
+}
+
+// Setup is the first access: whoever does it becomes the administrator,
+// once. The built-in administrator kept from before local accounts (an
+// administrator without a password) becomes this account, keeping its
+// preferences, push devices and notification rules. It opens a session.
+func (s *Service) Setup(ctx context.Context, in SetupInput, userAgent string) (*Session, error) {
+	username := access.NormalizeUsername(in.Username)
+	name := strings.TrimSpace(in.Name)
+	v := &errs.ValidationError{}
+	access.ValidateUsername(v, "username", username)
+	access.ValidateName(v, "name", name)
+	access.ValidatePassword(v, "password", in.Password, username)
+	if err := v.OrNil(); err != nil {
+		return nil, err
 	}
-	sealed, err := s.seal(ts)
+	hash, err := s.Hasher.Hash(in.Password)
 	if err != nil {
-		return "", time.Time{}, err
+		return nil, err
 	}
-	expires := now.Add(s.Cfg.AbsoluteTimeout)
-	if ts.RefreshToken == "" && !ts.Expiry.IsZero() && ts.Expiry.Before(expires) {
-		expires = ts.Expiry // nothing to revalidate with: the session ends with the access token
+	now := s.Now()
+	var admin *entity.User
+	err = s.Tx.RunInTransaction(ctx, func(ctx context.Context) error {
+		if err := s.Users.LockAdmins(ctx); err != nil {
+			return err
+		}
+		done, err := s.Users.AnyPassword(ctx)
+		if err != nil {
+			return err
+		}
+		if done {
+			return ErrSetupDone
+		}
+		users, err := s.Users.List(ctx)
+		if err != nil {
+			return err
+		}
+		for i := range users {
+			if users[i].Profile == string(access.Admin) && (admin == nil || users[i].ID < admin.ID) {
+				admin = &users[i]
+			}
+		}
+		if admin == nil {
+			admin = &entity.User{CreatedAt: now}
+		}
+		admin.Username, admin.Name, admin.Profile = username, orUsername(name, username), string(access.Admin)
+		admin.PasswordHash, admin.PasswordChangedAt, admin.DisabledAt = hash, &now, nil
+		admin.FailedLogins, admin.LockedUntil, admin.LastLoginAt, admin.UpdatedAt = 0, nil, &now, now
+		if admin.ID == 0 {
+			return s.Users.Create(ctx, admin)
+		}
+		return s.Users.Update(ctx, admin)
+	})
+	if errors.Is(err, errs.ErrConflict) {
+		v.Add("username", "is taken")
+		err = v
 	}
+	var id *uint
+	if admin != nil && admin.ID != 0 {
+		id = &admin.ID
+	}
+	s.Audit.Record(ctx, "auth.setup", "user", id, username, err, "")
+	if err != nil {
+		return nil, err
+	}
+	return s.open(ctx, now, admin.ID, userAgent)
+}
+
+// open starts a session for the user.
+func (s *Service) open(ctx context.Context, now time.Time, userID uint, userAgent string) (*Session, error) {
 	tok := token()
 	sess := &entity.AuthSession{
-		TokenHash:     hash(tok),
-		UserID:        user.ID,
-		Tokens:        sealed,
-		CreatedAt:     now,
-		LastSeenAt:    now,
-		RevalidatedAt: now,
-		ExpiresAt:     expires,
-		UserAgent:     truncate(userAgent, 200),
+		TokenHash:  hash(tok),
+		UserID:     userID,
+		CreatedAt:  now,
+		LastSeenAt: now,
+		ExpiresAt:  now.Add(s.Cfg.AbsoluteTimeout),
+		UserAgent:  truncate(userAgent, 200),
 	}
 	if err := s.Sessions.Create(ctx, sess); err != nil {
-		return "", time.Time{}, err
+		return nil, err
 	}
-	return tok, expires, nil
+	return &Session{Token: tok, ExpiresAt: sess.ExpiresAt, TTL: s.Cfg.AbsoluteTimeout}, nil
 }
 
-// Resolve returns the principal of a session token, revalidating it with
-// the provider when due. Expired, idle, revoked or role-less sessions end.
+// Resolve returns the principal of a session token. Expired or idle
+// sessions, and the sessions of disabled accounts, end.
 func (s *Service) Resolve(ctx context.Context, tok string) (*Principal, error) {
 	if tok == "" {
 		return nil, ErrUnauthenticated
@@ -222,152 +250,88 @@ func (s *Service) Resolve(ctx context.Context, tok string) (*Principal, error) {
 		s.end(ctx, sess.ID)
 		return nil, ErrUnauthenticated
 	}
-	if now.Sub(sess.RevalidatedAt) >= s.Cfg.RevalidateInterval {
-		if sess, err = s.revalidate(ctx, sess.ID); err != nil {
-			return nil, err
+	user, err := s.Users.Get(ctx, sess.UserID)
+	if err != nil {
+		if errors.Is(err, errs.ErrNotFound) {
+			return nil, ErrUnauthenticated
 		}
+		return nil, err
+	}
+	profile, ok := access.ParseProfile(user.Profile)
+	if user.Disabled() || !ok {
+		s.end(ctx, sess.ID)
+		return nil, ErrUnauthenticated
 	}
 	if now.Sub(sess.LastSeenAt) > time.Minute {
 		if err := s.Sessions.Touch(ctx, sess.ID, now); err != nil {
 			s.Log.WithError(err).Warn("session touch failed")
 		}
 	}
-	user, err := s.Users.Get(ctx, sess.UserID)
-	if err != nil {
-		return nil, err
-	}
-	profiles := s.Cfg.Mapping.Profiles(user.Roles)
-	if len(profiles) == 0 {
-		s.end(ctx, sess.ID)
-		return nil, ErrNoAccess
-	}
 	return &Principal{
 		UserID:      user.ID,
 		SessionID:   sess.ID,
-		Subject:     user.Subject,
+		Username:    user.Username,
 		Name:        user.DisplayName(),
 		Email:       user.Email,
-		Username:    user.Username,
-		Roles:       s.Cfg.Mapping.Recognized(user.Roles),
-		Profiles:    profiles,
-		Permissions: access.Effective(profiles),
+		Profile:     profile,
+		Permissions: access.Effective([]access.Profile{profile}),
 		ExpiresAt:   sess.ExpiresAt,
 	}, nil
 }
 
-// revalidateTimeout bounds a revalidation once it no longer follows its
-// request; longer than the provider's own request timeout (30 s).
-const revalidateTimeout = 45 * time.Second
-
-// revalidate refreshes the session's grant under a row lock, so concurrent
-// requests don't spend the same (rotating) refresh token twice.
-func (s *Service) revalidate(ctx context.Context, id uint) (*entity.AuthSession, error) {
-	// Detached from the request: a client that goes away mid-refresh (a page
-	// change, a closed event stream) must not lose the provider's answer or
-	// roll back its save, or the rotated refresh token is gone and the next
-	// revalidation ends the session.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), revalidateTimeout)
-	defer cancel()
-	var out *entity.AuthSession
-	var end error
-	err := s.Tx.RunInTransaction(ctx, func(ctx context.Context) error {
-		sess, err := s.Sessions.GetForUpdate(ctx, id)
-		if err != nil {
-			if errors.Is(err, errs.ErrNotFound) {
-				end = ErrUnauthenticated
-				return nil
-			}
-			return err
-		}
-		now := s.Now()
-		if now.Sub(sess.RevalidatedAt) < s.Cfg.RevalidateInterval {
-			out = sess // another request just did it
-			return nil
-		}
-		ts, err := s.open(sess.Tokens)
-		if err != nil {
-			return err
-		}
-		// Nothing to revalidate with, or no SSO any more (a session from before
-		// it was removed): the session runs until it expires.
-		if ts.RefreshToken == "" || !s.SSO() {
-			out = sess
-			return nil
-		}
-		ident, err := s.IdP.Refresh(ctx, ts.RefreshToken)
-		switch {
-		case errors.Is(err, port.ErrGrantRejected):
-			s.Log.WithField("session_id", sess.ID).Info("session ended: provider rejected the refresh grant")
-			end = ErrUnauthenticated
-			return s.Sessions.Delete(ctx, sess.ID)
-		case err != nil:
-			if sess.RevalidateFailedAt == nil {
-				sess.RevalidateFailedAt = &now
-			}
-			if now.Sub(sess.RevalidatedAt) > s.Cfg.RevalidateInterval+s.Cfg.RevalidateGrace {
-				s.Log.WithError(err).WithField("session_id", sess.ID).Warn("session ended: provider unreachable beyond the grace period")
-				end = ErrUnauthenticated
-				return s.Sessions.Delete(ctx, sess.ID)
-			}
-			s.Log.WithError(err).WithField("session_id", sess.ID).Warn("session revalidation failed; kept within the grace period")
-			out = sess
-			return s.Sessions.Update(ctx, sess)
-		}
-		if ident.HasIDToken {
-			user, err := s.Users.Get(ctx, sess.UserID)
-			if err != nil {
-				return err
-			}
-			if ident.Subject != user.Subject {
-				end = ErrUnauthenticated
-				return s.Sessions.Delete(ctx, sess.ID)
-			}
-			if err := s.Users.UpdateRoles(ctx, sess.UserID, ident.Roles, now); err != nil {
-				return err
-			}
-		} else {
-			ident.Tokens.IDToken = ts.IDToken // kept as the logout hint
-		}
-		if sess.Tokens, err = s.seal(ident.Tokens); err != nil {
-			return err
-		}
-		sess.RevalidatedAt, sess.RevalidateFailedAt = now, nil
-		out = sess
-		return s.Sessions.Update(ctx, sess)
-	})
-	if err != nil {
-		return nil, err
+// Logout ends the session of the token, if any.
+func (s *Service) Logout(ctx context.Context, tok string) error {
+	if tok == "" {
+		return nil
 	}
-	if end != nil {
-		return nil, end
-	}
-	return out, nil
-}
-
-// Logout ends the session and returns the provider logout URL ("" when the
-// provider has none or there was no session).
-func (s *Service) Logout(ctx context.Context, tok string) (string, error) {
 	sess, err := s.Sessions.GetByTokenHash(ctx, hash(tok))
 	if err != nil {
 		if errors.Is(err, errs.ErrNotFound) {
-			return "", nil
+			return nil
 		}
-		return "", err
-	}
-	logoutURL := ""
-	if ts, err := s.open(sess.Tokens); err == nil && s.SSO() {
-		logoutURL = s.IdP.EndSessionURL(ctx, ts.IDToken)
-	}
-	return logoutURL, s.Sessions.Delete(ctx, sess.ID)
-}
-
-// Cleanup removes expired and idle sessions and stale login requests.
-func (s *Service) Cleanup(ctx context.Context) error {
-	now := s.Now()
-	if _, err := s.Sessions.DeleteExpired(ctx, now, now.Add(-s.Cfg.IdleTimeout)); err != nil {
 		return err
 	}
-	_, err := s.Logins.DeleteExpired(ctx, now)
+	return s.Sessions.Delete(ctx, sess.ID)
+}
+
+// ChangePassword replaces the signed-in user's password after checking
+// the current one, and ends their other sessions.
+func (s *Service) ChangePassword(ctx context.Context, p *Principal, current, next string) error {
+	u, err := s.Users.Get(ctx, p.UserID)
+	if err != nil {
+		return err
+	}
+	v := &errs.ValidationError{}
+	if !s.Hasher.Verify(u.PasswordHash, current) {
+		v.Add("current_password", "is incorrect")
+	}
+	access.ValidatePassword(v, "new_password", next, u.Username)
+	if next == current {
+		v.Add("new_password", "must differ from the current password")
+	}
+	if err := v.OrNil(); err != nil {
+		return err
+	}
+	h, err := s.Hasher.Hash(next)
+	if err != nil {
+		return err
+	}
+	now := s.Now()
+	u.PasswordHash, u.PasswordChangedAt, u.UpdatedAt = h, &now, now
+	err = s.Tx.RunInTransaction(ctx, func(ctx context.Context) error {
+		if err := s.Users.Update(ctx, u); err != nil {
+			return err
+		}
+		return s.Sessions.DeleteByUser(ctx, u.ID, p.SessionID)
+	})
+	s.Audit.Record(ctx, "auth.password.change", "user", &u.ID, u.Username, err, "")
+	return err
+}
+
+// Cleanup removes expired and idle sessions.
+func (s *Service) Cleanup(ctx context.Context) error {
+	now := s.Now()
+	_, err := s.Sessions.DeleteExpired(ctx, now, now.Add(-s.Cfg.IdleTimeout))
 	return err
 }
 
@@ -377,32 +341,11 @@ func (s *Service) end(ctx context.Context, id uint) {
 	}
 }
 
-func (s *Service) seal(ts port.TokenSet) ([]byte, error) {
-	b, err := json.Marshal(ts)
-	if err != nil {
-		return nil, err
+func orUsername(name, username string) string {
+	if name == "" {
+		return username
 	}
-	return s.Enc.Encrypt(b)
-}
-
-func (s *Service) open(b []byte) (port.TokenSet, error) {
-	var ts port.TokenSet
-	plain, err := s.Enc.Decrypt(b)
-	if err != nil {
-		return ts, fmt.Errorf("decrypt session tokens: %w", err)
-	}
-	return ts, json.Unmarshal(plain, &ts)
-}
-
-// SafeReturnTo keeps a post-login destination only if it is a path on this
-// application: one leading slash, no scheme or authority, no backslash or
-// control characters, and not the API itself. Anything else becomes "/".
-func SafeReturnTo(p string) string {
-	if p == "" || p[0] != '/' || strings.HasPrefix(p, "//") || strings.ContainsAny(p, "\\\x00\r\n\t") ||
-		strings.Contains(p, "://") || strings.HasPrefix(p, "/api/") || len(p) > 512 {
-		return "/"
-	}
-	return p
+	return name
 }
 
 func token() string {

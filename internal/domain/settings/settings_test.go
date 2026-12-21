@@ -107,9 +107,9 @@ func TestApply_OverridesWinOverDefaultsAndRejectBadInput(t *testing.T) {
 	if v.Monitoring.CollectInterval != 2*time.Minute || v.Alerts.CPU.Warning != 70 || v.Alerts.CPU.Critical != 95 {
 		t.Fatalf("got %+v %+v", v.Monitoring, v.Alerts.CPU)
 	}
-	_, err = defaults().Apply(Overrides{"oidc.client_secret": 1, "monitoring.max_concurrent": 2.5, "retention.metrics": -1}, false)
+	_, err = defaults().Apply(Overrides{"auth.cookie_secure": 1, "monitoring.max_concurrent": 2.5, "retention.metrics": -1}, false)
 	got := fields(err)
-	if got["oidc.client_secret"] == "" || got["monitoring.max_concurrent"] != "must be a whole number" || got["retention.metrics"] != "is invalid" {
+	if got["auth.cookie_secure"] == "" || got["monitoring.max_concurrent"] != "must be a whole number" || got["retention.metrics"] != "is invalid" {
 		t.Fatalf("got %v", got)
 	}
 }

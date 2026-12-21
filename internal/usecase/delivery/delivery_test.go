@@ -16,7 +16,6 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/raykavin/infra-lens/internal/adapter/outbound/postgres"
-	"github.com/raykavin/infra-lens/internal/domain/access"
 	"github.com/raykavin/infra-lens/internal/domain/entity"
 	"github.com/raykavin/infra-lens/internal/domain/notification"
 	ds "github.com/raykavin/infra-lens/internal/domain/settings"
@@ -174,7 +173,6 @@ func (e *env) service() *Service {
 		Users:       postgres.UserRepository{DB: db},
 		Push:        postgres.PushRepository{DB: db},
 		Preferences: postgres.PreferenceRepository{DB: db},
-		Mapping:     access.Mapping{access.Viewer: {"viewer"}, access.Operator: {"operator"}, access.Admin: {"admin"}},
 		Channels:    map[string]Channel{entity.ChannelWebhook: e.webhook, entity.ChannelPush: e.push},
 		Settings:    settings{},
 		Tx:          db,
@@ -203,18 +201,17 @@ func (e *env) webhookNamed(name string, enabled bool) uint {
 	return w.ID
 }
 
-// user signs a user in with the SSO roles and the given number of browsers
-// where they enabled push.
-func (e *env) user(name string, browsers int, roles ...string) uint {
+// user creates an account with the profile ("" for a disabled account)
+// and the given number of browsers where they enabled push.
+func (e *env) user(name string, browsers int, profile string) uint {
 	e.t.Helper()
 	ctx := context.Background()
-	u := &entity.User{
-		Issuer:  "https://sso.test",
-		Subject: name,
-		Name:    name,
-		Roles:   entity.Roles(roles),
+	u := &entity.User{Username: name, Name: name, Profile: profile, CreatedAt: t0, UpdatedAt: t0}
+	if profile == "" {
+		disabled := t0
+		u.Profile, u.DisabledAt = "viewer", &disabled
 	}
-	if err := (postgres.UserRepository{DB: e.db}).Upsert(ctx, u); err != nil {
+	if err := (postgres.UserRepository{DB: e.db}).Create(ctx, u); err != nil {
 		e.t.Fatal(err)
 	}
 	for i := range browsers {
@@ -338,8 +335,8 @@ func TestDispatch_OneDeliveryPerDestinationEvenAcrossRules(t *testing.T) {
 	chat, pager, off := e.webhookNamed("chat", true), e.webhookNamed("pager", true), e.webhookNamed("off", false)
 	ana := e.user("ana", 2, "admin")
 	bruno := e.user("bruno", 1, "viewer")
-	carla := e.user("carla", 1, "unknown-role") // no recognized role: no access, no notifications
-	dani := e.user("dani", 0, "admin")          // no browser with push
+	carla := e.user("carla", 1, "")    // a disabled account: no access, no notifications
+	dani := e.user("dani", 0, "admin") // no browser with push
 	a := e.rule(entity.NotificationRule{
 		Name:       "A",
 		OnOpen:     true,
@@ -641,7 +638,7 @@ func TestDispatch_OnlyUsersWhoMayAndWantIt(t *testing.T) {
 	e := newEnv(t)
 	ana := e.user("ana", 1, "operator")
 	bruno := e.user("bruno", 1, "admin")
-	carla := e.user("carla", 1) // signed in once, no roles now
+	carla := e.user("carla", 1, "") // disabled since
 	ctx := context.Background()
 	// Bruno chose critical alerts only, without recoveries.
 	prefs := port.Preferences{notification.PrefPushMinSeverity: json.RawMessage(`"critical"`),

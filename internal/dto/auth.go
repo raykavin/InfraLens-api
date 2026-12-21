@@ -2,30 +2,85 @@ package dto
 
 import "time"
 
-// SessionUser is the minimal identity of the signed-in user.
+// SessionUser is the signed-in account.
 type SessionUser struct {
-	ID uint `json:"id"`
-	// Subject is the user's identifier in the SSO (the "sub" claim).
-	Subject  string `json:"subject"`
+	ID       uint   `json:"id"`
+	Username string `json:"username"`
 	Name     string `json:"name"`
 	Email    string `json:"email"`
-	Username string `json:"username"`
 } // @name SessionUser
 
-// Session is the signed-in user, their recognized SSO roles and the
-// effective platform permissions derived from them.
+// Session is the signed-in user, their profile and the effective platform
+// permissions it grants.
 type Session struct {
-	User        SessionUser `json:"user"`
-	Roles       []string    `json:"roles"`
-	Profiles    []string    `json:"profiles"`
-	Permissions []string    `json:"permissions"`
-	ExpiresAt   time.Time   `json:"expires_at"`
-	// SSO is false when no SSO is configured: every visitor is then the
-	// default administrator and signing out has no effect.
-	SSO bool `json:"sso"`
+	User SessionUser `json:"user"`
+	// Profiles holds the account's profile (one).
+	Profiles    []string  `json:"profiles"`
+	Permissions []string  `json:"permissions"`
+	ExpiresAt   time.Time `json:"expires_at"`
 } // @name Session
 
-// Logout carries the provider logout URL ("" when the provider has none).
-type Logout struct {
-	LogoutURL string `json:"logout_url"`
-} // @name Logout
+// LoginRequest signs in with a username and password.
+type LoginRequest struct {
+	Username string `json:"username" binding:"required,max=64" example:"ana.souza"`
+	Password string `json:"password" binding:"required,max=128"`
+} // @name LoginRequest
+
+// SetupStatus says whether the first access, which creates the
+// administrator, is still pending.
+type SetupStatus struct {
+	Required bool `json:"required"`
+} // @name SetupStatus
+
+// SetupRequest is the administrator the first access creates.
+type SetupRequest struct {
+	Username string `json:"username" binding:"required,max=64" example:"admin"`
+	Name     string `json:"name" binding:"max=100"`
+	Password string `json:"password" binding:"required,max=128"`
+} // @name SetupRequest
+
+// PasswordChangeRequest changes the signed-in user's own password.
+type PasswordChangeRequest struct {
+	CurrentPassword string `json:"current_password" binding:"required,max=128"`
+	NewPassword     string `json:"new_password" binding:"required,max=128"`
+} // @name PasswordChangeRequest
+
+// User is an account as administrators see it: never its password.
+type User struct {
+	ID       uint   `json:"id"`
+	Username string `json:"username"`
+	Name     string `json:"name"`
+	Email    string `json:"email"`
+	Profile  string `json:"profile" enums:"viewer,operator,admin"`
+	Disabled bool   `json:"disabled"`
+	// Locked: refused until LockedUntil after repeated wrong passwords; a
+	// password reset unlocks it.
+	Locked            bool       `json:"locked"`
+	LockedUntil       *time.Time `json:"locked_until"`
+	HasPassword       bool       `json:"has_password"`
+	PasswordChangedAt *time.Time `json:"password_changed_at"`
+	LastLoginAt       *time.Time `json:"last_login_at"`
+	CreatedAt         time.Time  `json:"created_at"`
+} // @name User
+
+// UserCreateRequest creates an account with its first password.
+type UserCreateRequest struct {
+	Username string `json:"username" binding:"required,max=64" example:"ana.souza"`
+	Name     string `json:"name" binding:"max=100"`
+	Email    string `json:"email" binding:"max=254"`
+	Profile  string `json:"profile" binding:"required,oneof=viewer operator admin"`
+	Password string `json:"password" binding:"required,max=128"`
+} // @name UserCreateRequest
+
+// UserUpdateRequest changes an account; the username never changes.
+type UserUpdateRequest struct {
+	Name     string `json:"name" binding:"max=100"`
+	Email    string `json:"email" binding:"max=254"`
+	Profile  string `json:"profile" binding:"required,oneof=viewer operator admin"`
+	Disabled *bool  `json:"disabled" binding:"required"`
+} // @name UserUpdateRequest
+
+// PasswordResetRequest sets an account's password (by an administrator).
+type PasswordResetRequest struct {
+	Password string `json:"password" binding:"required,max=128"`
+} // @name PasswordResetRequest

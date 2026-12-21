@@ -178,7 +178,7 @@ type RuleRequest struct {
 	RepeatSeconds int `json:"repeat_seconds"`
 	// WebhookIDs and UserIDs are the recipients (N:N); an enabled rule
 	// needs at least one. A user receives on every browser where they
-	// enabled push, only alerts their SSO roles let them see.
+	// enabled push, only alerts their profile lets them see.
 	WebhookIDs []uint `json:"webhook_ids" binding:"max=100"`
 	UserIDs    []uint `json:"user_ids" binding:"max=100"`
 } // @name NotificationRuleRequest
@@ -208,8 +208,8 @@ type Rule struct {
 	UpdatedBy       string    `json:"updated_by"`
 } // @name NotificationRule
 
-// Recipient is a user rules can notify: someone who signed in at least
-// once. Alerts and Containers come from the SSO roles of their last sign-in.
+// Recipient is an account rules can notify. Alerts and Containers come
+// from its profile; a disabled account receives nothing.
 type Recipient struct {
 	ID    uint   `json:"id"`
 	Name  string `json:"name"`
@@ -220,8 +220,10 @@ type Recipient struct {
 	Containers bool `json:"containers"`
 	// Devices is how many browsers have push enabled; with 0 the user
 	// receives nothing until they enable push in Minha conta.
-	Devices     int       `json:"devices"`
-	LastLoginAt time.Time `json:"last_login_at"`
+	Devices int `json:"devices"`
+	// Disabled accounts receive nothing.
+	Disabled    bool       `json:"disabled"`
+	LastLoginAt *time.Time `json:"last_login_at"`
 } // @name NotificationRecipient
 
 // DeliverySearchRequest filters and pages the delivery history.

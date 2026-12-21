@@ -31,6 +31,7 @@ import (
 	"github.com/raykavin/infra-lens/internal/usecase/rule"
 	"github.com/raykavin/infra-lens/internal/usecase/server"
 	settingsuc "github.com/raykavin/infra-lens/internal/usecase/settings"
+	"github.com/raykavin/infra-lens/internal/usecase/user"
 	"github.com/raykavin/infra-lens/internal/usecase/webhook"
 )
 
@@ -61,25 +62,20 @@ type Handlers struct {
 	// Rules manages the notification rules; Deliveries is their history.
 	Rules      *rule.Service
 	Deliveries *delivery.Service
-	// Access describes how SSO roles become permissions.
-	Access AccessInfo
 	// Keepalive is the SSE comment interval; the session is rechecked at each tick.
 	Keepalive time.Duration
-	// Auth runs logins and resolves BFF sessions.
-	Auth *authuc.Service
-	// Cookies are the session cookie attributes and the post-login base URL.
+	// Auth signs users in and resolves their sessions; Users administers the accounts.
+	Auth  *authuc.Service
+	Users *user.Service
+	// Cookies are the session cookie attributes.
 	Cookies SessionCookies
 }
 
-// SessionCookies configures the session and login-binding cookies.
+// SessionCookies configures the session cookie.
 type SessionCookies struct {
 	Name, Domain, Path string
 	Secure             bool
 	SameSite           http.SameSite
-	// AppURL is the absolute application URL that post-login paths resolve against.
-	AppURL string
-	// MaxLogin bounds the login-binding cookie (the login request lifetime).
-	MaxLogin time.Duration
 }
 
 var errorResolver = func() *respond.ErrorResolver {
@@ -90,6 +86,36 @@ var errorResolver = func() *respond.ErrorResolver {
 			Status:  404,
 			Code:    "ERR_OPERATION_NOT_FOUND",
 			Message: keyinstall.ErrOperationNotFound.Error(),
+		},
+		respond.Err{
+			Err:     authuc.ErrInvalidCredentials,
+			Status:  401,
+			Code:    "ERR_INVALID_CREDENTIALS",
+			Message: "Invalid username or password",
+		},
+		respond.Err{
+			Err:     authuc.ErrDisabled,
+			Status:  403,
+			Code:    "ERR_ACCOUNT_DISABLED",
+			Message: "This account is disabled",
+		},
+		respond.Err{
+			Err:     authuc.ErrSetupDone,
+			Status:  409,
+			Code:    "ERR_SETUP_DONE",
+			Message: "The administrator already exists; sign in",
+		},
+		respond.Err{
+			Err:     user.ErrLastAdmin,
+			Status:  409,
+			Code:    "ERR_LAST_ADMIN",
+			Message: user.ErrLastAdmin.Error(),
+		},
+		respond.Err{
+			Err:     user.ErrOwnAccount,
+			Status:  409,
+			Code:    "ERR_OWN_ACCOUNT",
+			Message: user.ErrOwnAccount.Error(),
 		},
 		respond.Err{
 			Err:     errs.ErrNotFound,

@@ -1,8 +1,6 @@
 package presentation
 
 import (
-	"time"
-
 	"github.com/raykavin/infra-lens/internal/domain/access"
 	"github.com/raykavin/infra-lens/internal/dto"
 	"github.com/raykavin/infra-lens/internal/port"
@@ -41,19 +39,13 @@ func Preferences(p account.Preferences) dto.Preferences {
 	}
 }
 
-// AccessCatalog lists the built-in profiles, their permissions and the SSO
-// roles mapped to each one.
-func AccessCatalog(issuer, rolesClaim string, revalidate time.Duration, m access.Mapping) dto.AccessCatalog {
-	out := dto.AccessCatalog{
-		Issuer:            issuer,
-		RolesClaim:        rolesClaim,
-		RevalidateSeconds: revalidate.Seconds(),
-	}
+// AccessCatalog lists the built-in profiles and their permissions.
+func AccessCatalog() dto.AccessCatalog {
+	var out dto.AccessCatalog
 	for _, p := range access.Profiles {
 		out.Profiles = append(out.Profiles, dto.AccessProfile{
 			ID:          string(p),
 			Permissions: Map(access.PermissionsOf(p), func(x access.Permission) string { return string(x) }),
-			SSORoles:    append([]string{}, m[p]...),
 		})
 	}
 	return out

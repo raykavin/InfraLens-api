@@ -7,10 +7,9 @@ import (
 	"github.com/raykavin/infra-lens/internal/domain/entity"
 )
 
-// Recipient is a user known to the platform (signed in at least once) as
-// rule recipients are chosen. Alerts and Containers come from the SSO
-// roles of the user's last sign-in or session revalidation: users only
-// receive notifications about what they may see.
+// Recipient is an account as rule recipients are chosen. Alerts and
+// Containers come from the user's profile, and a disabled account has
+// neither: users only receive notifications about what they may see.
 type Recipient struct {
 	User       entity.User
 	Alerts     bool // may receive host alerts (alerts:read)
@@ -30,11 +29,12 @@ func (s *Service) Recipients(ctx context.Context) ([]Recipient, error) {
 		if err != nil {
 			return nil, err
 		}
-		alerts := s.Mapping.Allows(u.Roles, access.AlertsRead)
+		profile, _ := access.ParseProfile(u.Profile)
+		alerts := !u.Disabled() && profile.Grants(access.AlertsRead)
 		out = append(out, Recipient{
 			User:       u,
 			Alerts:     alerts,
-			Containers: alerts && s.Mapping.Allows(u.Roles, access.ContainersRead),
+			Containers: alerts && profile.Grants(access.ContainersRead),
 			Devices:    len(subs),
 		})
 	}

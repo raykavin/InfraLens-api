@@ -26,13 +26,14 @@ const (
 	SettingsWrite      Permission = "settings:write"      // change global operational settings (privileged)
 	NotificationsRead  Permission = "notifications:read"  // webhooks, rules, deliveries
 	NotificationsWrite Permission = "notifications:write" // manage webhooks and rules (privileged)
-	UsersRead          Permission = "users:read"          // users known to the platform (notification recipients)
+	UsersRead          Permission = "users:read"          // the platform's users (accounts, notification recipients)
+	UsersWrite         Permission = "users:write"         // create users, set their profile, reset passwords, disable (privileged)
 	AuditRead          Permission = "audit:read"          // audit trail
 	AccountSelf        Permission = "account:self"        // own preferences and push devices
-	AccessRead         Permission = "access:read"         // the role and permission catalog
+	AccessRead         Permission = "access:read"         // the profile and permission catalog
 )
 
-// Profile is a built-in set of permissions granted through SSO roles.
+// Profile is a built-in set of permissions; each user has one.
 type Profile string
 
 // Profiles, from least to most privileged.
@@ -49,7 +50,8 @@ var viewer = []Permission{MonitoringRead, SystemRead, ServersRead, ContainersRea
 
 var operator = append(slices.Clone(viewer), ServersWrite, ContainersWrite, CredentialsRead, SettingsRead, PlatformRead)
 
-var admin = append(slices.Clone(operator), CredentialsWrite, KeysInstall, SettingsWrite, NotificationsRead, NotificationsWrite, UsersRead, AuditRead)
+var admin = append(slices.Clone(operator), CredentialsWrite, KeysInstall, SettingsWrite, NotificationsRead, NotificationsWrite, UsersRead,
+	UsersWrite, AuditRead)
 
 var profilePermissions = map[Profile][]Permission{
 	Viewer:   viewer,
@@ -60,37 +62,14 @@ var profilePermissions = map[Profile][]Permission{
 // PermissionsOf returns the permissions a profile grants.
 func PermissionsOf(p Profile) []Permission { return slices.Clone(profilePermissions[p]) }
 
-// Mapping assigns SSO roles to each profile (configured, case-sensitive).
-type Mapping map[Profile][]string
-
-// Profiles returns the profiles granted by the SSO roles; none when no
-// role is recognized, which denies all access.
-func (m Mapping) Profiles(roles []string) []Profile {
-	var out []Profile
-	for _, p := range Profiles {
-		for _, r := range m[p] {
-			if slices.Contains(roles, r) {
-				out = append(out, p)
-				break
-			}
-		}
-	}
-	return out
+// ParseProfile returns the profile named s, if it is a built-in one.
+func ParseProfile(s string) (Profile, bool) {
+	p := Profile(s)
+	return p, slices.Contains(Profiles, p)
 }
 
-// Recognized returns the subset of roles that the mapping knows.
-func (m Mapping) Recognized(roles []string) []string {
-	var out []string
-	for _, r := range roles {
-		for _, p := range Profiles {
-			if slices.Contains(m[p], r) {
-				out = append(out, r)
-				break
-			}
-		}
-	}
-	return out
-}
+// Grants reports whether the profile grants the permission.
+func (p Profile) Grants(perm Permission) bool { return slices.Contains(profilePermissions[p], perm) }
 
 // Effective is the union of the permissions of the given profiles, sorted.
 func Effective(profiles []Profile) []Permission {
@@ -106,14 +85,4 @@ func Effective(profiles []Profile) []Permission {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
 	return out
-}
-
-// Allows reports whether the SSO roles grant the permission.
-func (m Mapping) Allows(roles []string, perm Permission) bool {
-	for _, p := range m.Profiles(roles) {
-		if slices.Contains(profilePermissions[p], perm) {
-			return true
-		}
-	}
-	return false
 }

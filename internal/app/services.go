@@ -9,7 +9,6 @@ import (
 	"github.com/raykavin/infra-lens/internal/adapter/outbound/egress"
 	"github.com/raykavin/infra-lens/internal/adapter/outbound/eventbus"
 	"github.com/raykavin/infra-lens/internal/adapter/outbound/fcm"
-	"github.com/raykavin/infra-lens/internal/adapter/outbound/oidc"
 	"github.com/raykavin/infra-lens/internal/adapter/outbound/sshclient"
 	"github.com/raykavin/infra-lens/internal/adapter/outbound/webhook"
 	"github.com/raykavin/infra-lens/internal/config"
@@ -19,14 +18,15 @@ import (
 )
 
 // services holds the external integrations: SSH, key handling, the
-// at-rest encryptor, the in-process event hub, the SSO provider and the
+// at-rest encryptor, the password hasher, the in-process event hub and the
 // notification senders.
 type services struct {
 	ssh  *sshclient.Client
 	keys sshclient.KeyManager
 	enc  port.Encryptor
-	hub  *eventbus.Hub
-	idp  *oidc.Provider
+	// passwords hashes and checks the accounts' passwords.
+	passwords port.PasswordHasher
+	hub       *eventbus.Hub
 	// policy is where webhooks may connect; push (Firebase) gets no private
 	// network at all.
 	policy   notification.Policy
@@ -36,7 +36,6 @@ type services struct {
 }
 
 func newServices(cfg *config.Config) (*services, error) {
-	o := cfg.OIDC
 	enc, err := crypto.NewEncryptor(cfg.Security.MasterKey, cfg.Security.MasterKeyFile)
 	if err != nil {
 		return nil, err
@@ -46,27 +45,15 @@ func newServices(cfg *config.Config) (*services, error) {
 		return nil, err
 	}
 	policy := notification.Policy{Allowed: nets}
-	var idp *oidc.Provider // nil without SSO: every visitor is the default administrator
-	if o.Configured() {
-		idp = oidc.New(oidc.Config{
-			IssuerURL:             o.IssuerURL,
-			ClientID:              o.ClientID,
-			ClientSecret:          o.ClientSecret,
-			RedirectURI:           o.RedirectURI,
-			Scopes:                o.Scopes,
-			RolesClaim:            o.RolesClaim,
-			PostLogoutRedirectURI: o.PostLogoutRedirectURI,
-		})
-	}
 	s := &services{
 		ssh: &sshclient.Client{
 			ConnectTimeout: cfg.Monitoring.ConnectTimeout,
 			CommandTimeout: cfg.Monitoring.CommandTimeout,
 		},
-		enc:    enc,
-		hub:    eventbus.New(),
-		idp:    idp,
-		policy: policy,
+		enc:       enc,
+		passwords: crypto.DefaultArgon2id,
+		hub:       eventbus.New(),
+		policy:    policy,
 		webhooks: webhook.Sender{
 			Client: egress.Client(policy),
 			Now:    time.Now,

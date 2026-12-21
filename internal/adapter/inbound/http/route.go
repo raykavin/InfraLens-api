@@ -18,7 +18,7 @@ type Options struct {
 	AllowedOrigins []string
 	// SecureCookies marks the CSRF cookie Secure (when served over HTTPS).
 	SecureCookies bool
-	// Verifier resolves BFF sessions and checks permissions.
+	// Verifier resolves sessions and checks permissions.
 	Verifier *SessionVerifier
 	// SessionCookie is the name of the session cookie.
 	SessionCookie string
@@ -48,12 +48,17 @@ func Register(r *gin.Engine, h *handler.Handlers, opts Options) {
 		chain = append([]gin.HandlerFunc{opts.Metrics.Middleware()}, chain...)
 	}
 	api := r.Group("/api/v1", chain...)
-	api.GET("/auth/login", h.Login)
-	api.GET("/auth/callback", h.Callback)
+	// Sign-in and the first access: public, CSRF protected (the SPA gets the
+	// token cookie from any earlier request), rate limited per address on
+	// top of the per-account lock.
+	guessing := middlewares.RateLimitByIP(middlewares.RateLimitOptions{RequestsPerMinute: 10, Burst: 10})
+	api.POST("/auth/login", guessing, h.Login)
+	api.GET("/auth/setup", h.SetupStatus)
+	api.POST("/auth/setup", guessing, h.Setup)
 	api.POST("/auth/logout", h.Logout)
 
 	v := opts.Verifier
-	authed := api.Group("", h.DefaultSession, // only without SSO: signs the visitor in as the default administrator
+	authed := api.Group("",
 		middlewares.AuthorizationWithOptions(v,
 			middlewares.AuthorizationOptions{SessionCookieName: opts.SessionCookie},
 		),
@@ -62,6 +67,7 @@ func Register(r *gin.Engine, h *handler.Handlers, opts Options) {
 	need := func(p access.Permission) gin.HandlerFunc { return middlewares.RequireRole(v, string(p)) }
 
 	authed.GET("/auth/session", h.Session)
+	authed.POST("/account/password", need(access.AccountSelf), h.ChangePassword)
 	authed.GET("/account/preferences", need(access.AccountSelf), h.GetPreferences)
 	authed.PATCH("/account/preferences", need(access.AccountSelf), h.UpdatePreferences)
 	authed.GET("/account/push", need(access.AccountSelf), h.GetPush)
@@ -120,6 +126,11 @@ func Register(r *gin.Engine, h *handler.Handlers, opts Options) {
 
 	authed.POST("/notification-rules/search", need(access.NotificationsRead), h.SearchRules)
 	authed.GET("/notification-rules/recipients", need(access.UsersRead), h.RuleRecipients)
+
+	authed.GET("/users", need(access.UsersRead), h.ListUsers)
+	authed.POST("/users", need(access.UsersWrite), h.CreateUser)
+	authed.PATCH("/users/:id", need(access.UsersWrite), h.UpdateUser)
+	authed.POST("/users/:id/password", need(access.UsersWrite), h.ResetUserPassword)
 	authed.POST("/notification-rules", need(access.NotificationsWrite), h.CreateRule)
 	authed.GET("/notification-rules/:id", need(access.NotificationsRead), h.GetRule)
 	authed.PATCH("/notification-rules/:id", need(access.NotificationsWrite), h.UpdateRule)

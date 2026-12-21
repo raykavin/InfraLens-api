@@ -35,8 +35,9 @@ func (h *Handlers) SearchRules(c *gin.Context) {
 	respond.OK(c, presentation.PageOf(res, presentation.Rule))
 }
 
-// RuleRecipients lists the users rules can notify, with whether their SSO
-// roles let them receive alerts and how many browsers have push enabled.
+// RuleRecipients lists the users rules can notify, with whether their
+// profile (and an enabled account) lets them receive alerts and how many
+// browsers have push enabled.
 //
 //	@Summary	List notification recipients
 //	@Tags		notifications

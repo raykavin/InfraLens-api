@@ -34,15 +34,10 @@ func seedWebhook(t *testing.T, db *DB, name string) *entity.Webhook {
 	return w
 }
 
-func seedUser(t *testing.T, db *DB, subject string) *entity.User {
+func seedUser(t *testing.T, db *DB, username string) *entity.User {
 	t.Helper()
-	u := &entity.User{
-		Issuer:  "https://sso.test",
-		Subject: subject,
-		Name:    subject,
-		Roles:   entity.Roles{},
-	}
-	if err := (UserRepository{db}).Upsert(context.Background(), u); err != nil {
+	u := &entity.User{Username: username, Name: username, Profile: "viewer", CreatedAt: time.Now(), UpdatedAt: time.Now()}
+	if err := (UserRepository{db}).Create(context.Background(), u); err != nil {
 		t.Fatal(err)
 	}
 	return u

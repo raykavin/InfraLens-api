@@ -1,9 +1,7 @@
 package handler
 
 import (
-	"errors"
 	"net/http"
-	"net/url"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -12,9 +10,6 @@ import (
 	"github.com/raykavin/infra-lens/internal/dto"
 	authuc "github.com/raykavin/infra-lens/internal/usecase/auth"
 )
-
-// loginCookie binds a login request to the browser that started it.
-const loginCookie = "il_login"
 
 // principalKey is where the session middleware stores the principal.
 const principalKey = "il_principal"
@@ -29,70 +24,86 @@ func PrincipalOf(c *gin.Context) (*authuc.Principal, bool) {
 	return p, ok && p != nil
 }
 
-// Login starts the Authorization Code flow with PKCE; without SSO it goes
-// straight back to the application.
+// Login checks a username and password and opens a session in an HttpOnly
+// cookie. Unknown users, wrong passwords and locked accounts get the same
+// answer; repeated wrong passwords lock the account for a while.
 //
-//	@Summary	Start an SSO login
+//	@Summary	Sign in
 //	@Tags		auth
-//	@Param		redirect_uri	query	string	false	"Path to return to after login (same application only)"
-//	@Success	302
-//	@Router		/auth/login [get]
+//	@Accept		json
+//	@Param		body	body	dto.LoginRequest	true	"Username and password"
+//	@Success	204
+//	@Failure	400	{object}	respond.Response	"invalid input"
+//	@Failure	401	{object}	respond.Response	"ERR_INVALID_CREDENTIALS: unknown user, wrong password or locked account"
+//	@Failure	403	{object}	respond.Response	"ERR_ACCOUNT_DISABLED, or a missing CSRF token"
+//	@Failure	429	{object}	respond.Response	"too many attempts from this address"
+//	@Router		/auth/login [post]
 func (h *Handlers) Login(c *gin.Context) {
-	if !h.Auth.SSO() {
-		// Nothing to sign in to: the next API call opens the default session.
-		c.Redirect(http.StatusFound, h.appURL(c.Query("redirect_uri")))
+	var req dto.LoginRequest
+	if !bind(c, &req) {
 		return
 	}
-	authURL, browser, err := h.Auth.StartLogin(c.Request.Context(), c.Query("redirect_uri"))
+	sess, err := h.Auth.Login(c.Request.Context(), req.Username, req.Password, c.Request.UserAgent())
 	if err != nil {
-		h.Log.WithError(err).Error("login could not start")
-		c.Redirect(http.StatusFound, h.appURL("/login?erro=interno"))
+		h.fail(c, err)
 		return
 	}
-	h.setLoginCookie(c, browser, int(h.Cookies.MaxLogin/time.Second))
-	c.Redirect(http.StatusFound, authURL)
+	h.setSession(c, sess)
+	respond.NoContent(c)
 }
 
-// Callback completes the login: validates state, browser binding, code,
-// ID token and nonce, then opens the session.
+// SetupStatus says whether the first access is still pending: no account
+// has a password, and the first person to set one becomes the administrator.
 //
-//	@Summary	SSO login callback
+//	@Summary	Is the first access pending?
 //	@Tags		auth
-//	@Success	302
-//	@Router		/auth/callback [get]
-func (h *Handlers) Callback(c *gin.Context) {
-	browser, _ := c.Cookie(loginCookie)
-	h.setLoginCookie(c, "", -1)
-	if c.Query("error") != "" {
-		// The provider's description is not echoed back.
-		c.Redirect(http.StatusFound, h.appURL("/login?erro=provedor"))
+//	@Produce	json
+//	@Success	200	{object}	respond.Response{data=dto.SetupStatus}
+//	@Router		/auth/setup [get]
+func (h *Handlers) SetupStatus(c *gin.Context) {
+	required, err := h.Auth.SetupRequired(c.Request.Context())
+	if err != nil {
+		h.fail(c, err)
 		return
 	}
-	tok, returnTo, expires, err := h.Auth.CompleteLogin(c.Request.Context(), c.Query("state"), c.Query("code"), browser, c.Request.UserAgent())
-	switch {
-	case errors.Is(err, authuc.ErrNoAccess):
-		c.Redirect(http.StatusFound, h.appURL("/login?erro=sem-acesso"))
-		return
-	case errors.Is(err, authuc.ErrLoginInvalid):
-		h.Log.WithError(err).Info("login rejected")
-		c.Redirect(http.StatusFound, h.appURL("/login?erro=login"))
-		return
-	case err != nil:
-		h.Log.WithError(err).Error("login failed")
-		c.Redirect(http.StatusFound, h.appURL("/login?erro=interno"))
+	respond.OK(c, dto.SetupStatus{Required: required})
+}
+
+// Setup is the first access: it creates the administrator (once) and signs
+// them in.
+//
+//	@Summary	First access: create the administrator
+//	@Tags		auth
+//	@Accept		json
+//	@Param		body	body	dto.SetupRequest	true	"The administrator"
+//	@Success	204
+//	@Failure	400	{object}	respond.Response	"invalid input"
+//	@Failure	403	{object}	respond.Response	"missing CSRF token"
+//	@Failure	409	{object}	respond.Response	"ERR_SETUP_DONE: the administrator already exists"
+//	@Failure	429	{object}	respond.Response	"too many attempts from this address"
+//	@Router		/auth/setup [post]
+func (h *Handlers) Setup(c *gin.Context) {
+	var req dto.SetupRequest
+	if !bind(c, &req) {
 		return
 	}
-	h.setCookie(c, h.Cookies.Name, tok, h.Cookies.Path, int(time.Until(expires)/time.Second))
-	c.Redirect(http.StatusFound, h.appURL(returnTo))
+	sess, err := h.Auth.Setup(c.Request.Context(), authuc.SetupInput{Username: req.Username, Name: req.Name,
+		Password: req.Password}, c.Request.UserAgent())
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	h.setSession(c, sess)
+	respond.NoContent(c)
 }
 
 // Session returns the signed-in user and their effective permissions.
 //
-//	@Summary	Current session
+//	@Summary	Get the current session
 //	@Tags		auth
 //	@Produce	json
 //	@Success	200	{object}	respond.Response{data=dto.Session}
-//	@Failure	401	{object}	respond.Response
+//	@Failure	401	{object}	respond.Response	"no valid session"
 //	@Router		/auth/session [get]
 func (h *Handlers) Session(c *gin.Context) {
 	p, ok := signedIn(c)
@@ -100,19 +111,9 @@ func (h *Handlers) Session(c *gin.Context) {
 		return
 	}
 	out := dto.Session{
-		User: dto.SessionUser{
-			ID:       p.UserID,
-			Subject:  p.Subject,
-			Name:     p.Name,
-			Email:    p.Email,
-			Username: p.Username,
-		},
-		Roles:     p.Roles,
+		User:      dto.SessionUser{ID: p.UserID, Username: p.Username, Name: p.Name, Email: p.Email},
+		Profiles:  []string{string(p.Profile)},
 		ExpiresAt: p.ExpiresAt,
-		SSO:       h.Auth.SSO(),
-	}
-	for _, pr := range p.Profiles {
-		out.Profiles = append(out.Profiles, string(pr))
 	}
 	for _, perm := range p.Permissions {
 		out.Permissions = append(out.Permissions, string(perm))
@@ -120,101 +121,66 @@ func (h *Handlers) Session(c *gin.Context) {
 	respond.OK(c, out)
 }
 
-// Logout ends the session, if any (CSRF protected), and returns the
-// provider logout URL. It works with an expired session too, so signing
-// out always clears the cookie.
+// Logout ends the session, if any (CSRF protected). It works with an
+// expired session too, so signing out always clears the cookie.
 //
-//	@Summary	Log out
+//	@Summary	Sign out
 //	@Tags		auth
-//	@Produce	json
-//	@Success	200	{object}	respond.Response{data=dto.Logout}
+//	@Success	204
 //	@Failure	403	{object}	respond.Response	"missing CSRF token"
 //	@Router		/auth/logout [post]
 func (h *Handlers) Logout(c *gin.Context) {
 	tok, _ := c.Cookie(h.Cookies.Name)
-	logoutURL, err := h.Auth.Logout(c.Request.Context(), tok)
-	h.setCookie(c, h.Cookies.Name, "", h.Cookies.Path, -1)
+	err := h.Auth.Logout(c.Request.Context(), tok)
+	h.setCookie(c, "", -1)
 	if err != nil {
 		h.fail(c, err)
 		return
 	}
-	respond.OK(c, dto.Logout{LogoutURL: logoutURL})
+	respond.NoContent(c)
 }
 
-// DefaultSession signs a browser without a valid session in as the default
-// administrator when no SSO is configured; with one it does nothing. It
-// runs before the authentication middleware, which then finds the new
-// session in this same request.
-func (h *Handlers) DefaultSession(c *gin.Context) {
-	if h.Auth.SSO() {
-		c.Next()
+// ChangePassword replaces the signed-in user's password after checking the
+// current one; their other sessions end.
+//
+//	@Summary	Change my password
+//	@Tags		account
+//	@Accept		json
+//	@Param		body	body	dto.PasswordChangeRequest	true	"Current and new password"
+//	@Success	204
+//	@Failure	400	{object}	respond.Response	"wrong current password or invalid new one (details.field)"
+//	@Failure	401	{object}	respond.Response	"no valid session"
+//	@Failure	403	{object}	respond.Response	"missing permission (or CSRF token)"
+//	@Router		/account/password [post]
+func (h *Handlers) ChangePassword(c *gin.Context) {
+	p, ok := signedIn(c)
+	if !ok {
 		return
 	}
-	ctx := c.Request.Context()
-	tok, _ := c.Cookie(h.Cookies.Name)
-	_, err := h.Auth.Resolve(ctx, tok)
-	if !errors.Is(err, authuc.ErrUnauthenticated) && !errors.Is(err, authuc.ErrNoAccess) {
-		c.Next() // a valid session, or a failure the authentication reports
+	var req dto.PasswordChangeRequest
+	if !bind(c, &req) {
 		return
 	}
-	tok, expires, err := h.Auth.OpenDefault(ctx, c.Request.UserAgent())
-	if err != nil {
+	if err := h.Auth.ChangePassword(c.Request.Context(), p, req.CurrentPassword, req.NewPassword); err != nil {
 		h.fail(c, err)
-		c.Abort()
 		return
 	}
-	h.setCookie(c, h.Cookies.Name, tok, h.Cookies.Path, int(time.Until(expires)/time.Second))
-	cookies := c.Request.Cookies()
-	c.Request.Header.Del("Cookie")
-	for _, ck := range cookies {
-		if ck.Name != h.Cookies.Name {
-			c.Request.AddCookie(ck)
-		}
-	}
-	c.Request.AddCookie(&http.Cookie{
-		Name:  h.Cookies.Name,
-		Value: tok,
-	})
-	c.Next()
+	respond.NoContent(c)
 }
 
-// setLoginCookie always uses SameSite=Lax: the provider's redirect back to
-// the callback is a cross-site navigation, where a Strict cookie is not sent.
-func (h *Handlers) setLoginCookie(c *gin.Context, value string, maxAge int) {
-	http.SetCookie(c.Writer, &http.Cookie{
-		Name:     loginCookie,
-		Value:    value,
-		Path:     "/api/v1/auth",
-		Domain:   h.Cookies.Domain,
-		MaxAge:   maxAge,
-		HttpOnly: true,
-		Secure:   h.Cookies.Secure,
-		SameSite: http.SameSiteLaxMode,
-	})
+func (h *Handlers) setSession(c *gin.Context, s *authuc.Session) {
+	h.setCookie(c, s.Token, int(s.TTL/time.Second))
 }
 
-func (h *Handlers) setCookie(c *gin.Context, name, value, path string, maxAge int) {
+func (h *Handlers) setCookie(c *gin.Context, value string, maxAge int) {
 	http.SetCookie(c.Writer, &http.Cookie{
-		Name:     name,
+		Name:     h.Cookies.Name,
 		Value:    value,
-		Path:     path,
+		Path:     h.Cookies.Path,
 		Domain:   h.Cookies.Domain,
 		MaxAge:   maxAge,
 		HttpOnly: true,
 		Secure:   h.Cookies.Secure,
 		SameSite: h.Cookies.SameSite,
 	})
-}
-
-// appURL resolves an application path against the configured app URL.
-func (h *Handlers) appURL(path string) string {
-	base, err := url.Parse(h.Cookies.AppURL)
-	if err != nil || base.Scheme == "" {
-		return path
-	}
-	ref, err := url.Parse(authuc.SafeReturnTo(path))
-	if err != nil {
-		return base.String()
-	}
-	return base.ResolveReference(ref).String()
 }

@@ -90,14 +90,14 @@ func newSystemInfo(cfg *config.Config, configPath string, u *usecases, s *servic
 		var i systemInfo
 		i.Application.Name, i.Application.Version = cfg.Application.Name, cfg.Application.Version
 		i.ConfigFile = configPath
-		i.RestartRequired = "Startup settings (database, SSO, cookies, encryption, API exposure, refresh interval, filesystem filters) " +
+		i.RestartRequired = "Startup settings (database, sign-in and cookies, encryption, API exposure, refresh interval, filesystem filters) " +
 			"are read from the configuration file: edit it (or the referenced environment variables/secrets) and restart the API. " +
 			"Operational settings (collection, timeouts, thresholds, incidents, retention) apply at once from the settings page."
 		v := u.settings.Current().Values // operational values in effect (config.yml + overrides)
 		e := &i.Exposure
 		e.Host, e.Port, e.TLS = cfg.Server.Host, cfg.Server.ListenPort, cfg.Server.TLSEnabled()
 		e.AllowedOrigins = cfg.CORS.AllowedOrigins
-		e.Authentication = "SSO (OIDC) " + cfg.OIDC.IssuerURL + ": server-side sessions, permissions from SSO roles"
+		e.Authentication = "Local accounts (username and argon2id-hashed password): server-side sessions, permissions from each user's profile"
 		m := &i.Monitoring
 		c, vm := cfg.Monitoring, v.Monitoring
 		m.CollectIntervalSeconds, m.ConnectTimeoutSeconds = vm.CollectInterval.Seconds(), vm.ConnectTimeout.Seconds()
@@ -177,18 +177,13 @@ func newHandlers(cfg *config.Config, configPath string, u *usecases, s *services
 		Rules:       u.rules,
 		Deliveries:  u.deliveries,
 		Auth:        u.auth,
-		Access: handler.AccessInfo{
-			Issuer:     cfg.OIDC.IssuerURL,
-			RolesClaim: cfg.OIDC.RolesClaim,
-		},
+		Users:       u.users,
 		Cookies: handler.SessionCookies{
-			Name:     cfg.OIDC.SessionCookieName,
-			Domain:   cfg.OIDC.CookieDomain,
-			Path:     cfg.OIDC.CookiePath,
-			Secure:   cfg.OIDC.CookieSecure,
-			SameSite: sameSite(cfg.OIDC.CookieSameSite),
-			AppURL:   cfg.OIDC.PostLoginRedirectURI,
-			MaxLogin: loginTTL,
+			Name:     cfg.Auth.SessionCookieName,
+			Domain:   cfg.Auth.CookieDomain,
+			Path:     cfg.Auth.CookiePath,
+			Secure:   cfg.Auth.CookieSecure,
+			SameSite: sameSite(cfg.Auth.CookieSameSite),
 		},
 	}
 }

@@ -141,13 +141,9 @@ func PlatformStatus(s *platform.Status) dto.PlatformStatus {
 	}
 
 	au := s.Auth
-	out.Auth = dto.PlatformAuth{
-		PlatformVerdict: verdict(au.Verdict),
-		SSO:             au.SSO,
-		ProviderReady:   au.ProviderReady,
-	}
+	out.Auth = dto.PlatformAuth{PlatformVerdict: verdict(au.Verdict)}
 	if c := au.Sessions; c != nil {
-		out.Auth.ActiveSessions, out.Auth.RevalidationFailing = &c.Active, &c.RevalidationFailing
+		out.Auth.SetupRequired, out.Auth.ActiveSessions, out.Auth.LockedAccounts = &c.SetupRequired, &c.Active, &c.LockedAccounts
 	}
 
 	k := s.KeyOperations

@@ -2,78 +2,53 @@ package port
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"github.com/raykavin/infra-lens/internal/domain/entity"
 )
 
-// ErrGrantRejected means the identity provider refused a refresh token
-// (revoked, expired, user disabled): a permanent failure that ends the session.
-var ErrGrantRejected = errors.New("identity provider rejected the grant")
-
-// TokenSet is what the identity provider returned; it stays in the backend.
-type TokenSet struct {
-	AccessToken  string    `json:"access_token"`
-	RefreshToken string    `json:"refresh_token"`
-	IDToken      string    `json:"id_token"`
-	Expiry       time.Time `json:"expiry"`
-}
-
-// Identity is a verified ID token (signature, issuer, audience, expiry and,
-// at login, nonce) plus the tokens it came with.
-type Identity struct {
-	Issuer   string
-	Subject  string
-	Name     string
-	Email    string
-	Username string
-	// Nonce from the ID token; the caller compares it with the request's.
-	Nonce string
-	// Roles from the configured claim; nil when a refresh returned no ID token.
-	Roles      []string
-	HasIDToken bool
-	Tokens     TokenSet
-}
-
-// IdentityProvider is the OIDC provider seen by the login use case.
-type IdentityProvider interface {
-	// AuthURL is the authorization endpoint URL with state, PKCE challenge and nonce.
-	AuthURL(ctx context.Context, state, verifier, nonce string) (string, error)
-	Exchange(ctx context.Context, code, verifier string) (*Identity, error)
-	// Refresh returns ErrGrantRejected (wrapped) when the grant is no longer valid.
-	Refresh(ctx context.Context, refreshToken string) (*Identity, error)
-	// EndSessionURL is the provider logout URL, or "" when unsupported.
-	EndSessionURL(ctx context.Context, idToken string) string
-}
-
-// UserRepository stores users known after an SSO login.
+// UserRepository stores the platform's local accounts.
 type UserRepository interface {
-	// Upsert creates or updates the user identified by issuer and subject and sets u.ID.
-	Upsert(ctx context.Context, u *entity.User) error
+	// Create stores u and sets its ID; errs.ErrConflict when the username is taken.
+	Create(ctx context.Context, u *entity.User) error
 	Get(ctx context.Context, id uint) (*entity.User, error)
-	UpdateRoles(ctx context.Context, id uint, roles []string, at time.Time) error
+	// GetByUsername finds an account by its (normalized) username; errs.ErrNotFound when none.
+	GetByUsername(ctx context.Context, username string) (*entity.User, error)
+	// List returns every account, by name.
 	List(ctx context.Context) ([]entity.User, error)
+	// Update saves u; errs.ErrConflict when its username is taken by another account.
+	Update(ctx context.Context, u *entity.User) error
+	// RecordFailure stores a wrong password: the count in a row and, once
+	// locked, until when (nil otherwise).
+	RecordFailure(ctx context.Context, id uint, failures int, lockedUntil *time.Time) error
+	// RecordLogin clears the failures and the lock and notes the sign-in.
+	RecordLogin(ctx context.Context, id uint, at time.Time) error
+	// LockAdmins serializes, until the surrounding transaction ends, the
+	// changes to who administers the platform: the first access, and an
+	// administrator demoted or disabled (never the last one).
+	LockAdmins(ctx context.Context) error
+	// AnyPassword reports whether some account has a password: the first access is done.
+	AnyPassword(ctx context.Context) (bool, error)
+	// CountActiveAdmins counts the enabled administrators.
+	CountActiveAdmins(ctx context.Context) (int, error)
 }
 
-// SessionRepository stores BFF sessions.
+// SessionRepository stores server-side sessions.
 type SessionRepository interface {
 	Create(ctx context.Context, s *entity.AuthSession) error
 	GetByTokenHash(ctx context.Context, hash []byte) (*entity.AuthSession, error)
-	// GetForUpdate locks the row until the surrounding transaction ends.
-	GetForUpdate(ctx context.Context, id uint) (*entity.AuthSession, error)
-	Update(ctx context.Context, s *entity.AuthSession) error
 	Touch(ctx context.Context, id uint, at time.Time) error
 	Delete(ctx context.Context, id uint) error
-	DeleteByUser(ctx context.Context, userID uint) error
+	// DeleteByUser ends the user's sessions except keep (0 ends them all).
+	DeleteByUser(ctx context.Context, userID, keep uint) error
 	// DeleteExpired removes sessions past their absolute expiry or idle since before idleCutoff.
 	DeleteExpired(ctx context.Context, now, idleCutoff time.Time) (int64, error)
 }
 
-// LoginRequestRepository stores pending Authorization Code requests.
-type LoginRequestRepository interface {
-	Create(ctx context.Context, r *entity.LoginRequest) error
-	// Take deletes and returns the request (single use); errs.ErrNotFound when absent.
-	Take(ctx context.Context, stateHash []byte) (*entity.LoginRequest, error)
-	DeleteExpired(ctx context.Context, now time.Time) (int64, error)
+// PasswordHasher turns passwords into self-describing hashes and checks them.
+type PasswordHasher interface {
+	Hash(password string) (string, error)
+	// Verify reports whether password matches encoded, in constant time; an
+	// empty or malformed hash never matches.
+	Verify(encoded, password string) bool
 }

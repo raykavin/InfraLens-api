@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"maps"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -213,7 +214,7 @@ func TestSettings_OperatorsReadAndOnlyAdminsChange(t *testing.T) {
 	if _, _, o := got.field(t, "alerts.cpu.warning"); o != nil {
 		t.Fatal("a value equal to config.yml must not become an override")
 	}
-	if got.UpdatedBy != "il-admin" {
+	if got.UpdatedBy != "Conta admin" {
 		t.Fatalf("updated_by %q", got.UpdatedBy)
 	}
 	// Applied without a restart: the collector reads the new interval.
@@ -360,28 +361,24 @@ func TestPreferences_BelongToTheSignedInUser(t *testing.T) {
 	}
 }
 
-func TestAccess_CatalogExplainsTheSSOMapping(t *testing.T) {
+func TestAccess_CatalogListsTheProfilesAndTheirPermissions(t *testing.T) {
 	r, _ := newRouter(t)
 	w, env := doAs(t, r, viewerSession, "GET", "/api/v1/access", "", false)
 	if w.Code != http.StatusOK {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 	cat := decode[struct {
-		Issuer            string
-		RolesClaim        string  `json:"roles_claim"`
-		RevalidateSeconds float64 `json:"revalidate_seconds"`
-		Profiles          []struct {
+		Profiles []struct {
 			ID          string
 			Permissions []string
-			SSORoles    []string `json:"sso_roles"`
 		}
 	}](t, env)
-	if cat.Issuer != "https://sso.test" || cat.RolesClaim != "roles" || cat.RevalidateSeconds != 3600 || len(cat.Profiles) != 3 {
+	if len(cat.Profiles) != 3 {
 		t.Fatalf("catalog %s", env.Data)
 	}
-	admin := cat.Profiles[2]
-	if cat.Profiles[0].ID != "viewer" || cat.Profiles[0].SSORoles[0] != "il-viewer" || admin.ID != "admin" ||
-		!strings.Contains(strings.Join(admin.Permissions, ","), "settings:write") {
+	viewer, admin := cat.Profiles[0], cat.Profiles[2]
+	if viewer.ID != "viewer" || slices.Contains(viewer.Permissions, "users:write") || admin.ID != "admin" ||
+		!slices.Contains(admin.Permissions, "settings:write") || !slices.Contains(admin.Permissions, "users:write") {
 		t.Fatalf("profiles %s", env.Data)
 	}
 }
