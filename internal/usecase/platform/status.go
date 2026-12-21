@@ -223,25 +223,19 @@ func (s *Service) notifications(ctx context.Context, r *reader) Notifications {
 }
 
 func (s *Service) auth(ctx context.Context, r *reader) Auth {
-	a := Auth{SSO: s.SSO}
-	in := domain.Auth{SSO: s.SSO}
-	if s.SSO && s.ProviderReady != nil {
-		ready := s.ProviderReady()
-		a.ProviderReady, in.ProviderReady = &ready, ready
-	}
+	var a Auth
 	var err error
 	if r.ok {
 		var c port.SessionCounts
 		if c, err = s.Reader.Sessions(ctx, s.Now()); err == nil {
 			a.Sessions = &c
-			in.RevalidationFailing = c.RevalidationFailing
 		}
 	}
-	a.Verdict = domain.EvaluateAuth(in)
-	// Without SSO the sessions only inform; with it they are a signal.
-	if a.Sessions == nil && s.SSO {
-		r.unread(&a.Verdict, err)
+	if a.Sessions == nil {
+		r.unread(&a.Verdict, err) // what can't be read is unknown, never normal
+		return a
 	}
+	a.Verdict = domain.EvaluateAuth(domain.Auth{SetupRequired: a.Sessions.SetupRequired, LockedAccounts: a.Sessions.LockedAccounts})
 	return a
 }
 

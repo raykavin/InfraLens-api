@@ -40,13 +40,9 @@ type Service struct {
 	Deliveries  func() port.DeliveryActivity
 	KeyOps      func() port.KeyOperationCounts
 	Subscribers func() int
-	// SSO is set when an SSO is configured; ProviderReady then reports
-	// whether its discovery succeeded.
-	SSO           bool
-	ProviderReady func() bool
-	Version       string
-	StartedAt     time.Time
-	Now           func() time.Time
+	Version     string
+	StartedAt   time.Time
+	Now         func() time.Time
 	// CacheFor is how long a status is served again (defaults to 5s).
 	CacheFor time.Duration
 
@@ -140,8 +136,6 @@ type Retention struct {
 // Auth is sign-in.
 type Auth struct {
 	domain.Verdict
-	SSO           bool
-	ProviderReady *bool // nil without SSO
 	// Sessions is nil when they could not be read.
 	Sessions *port.SessionCounts
 }

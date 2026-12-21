@@ -14,7 +14,6 @@ import (
 	"github.com/raykavin/gobox/pagination"
 
 	"github.com/raykavin/infra-lens/internal/adapter/inbound/http/handler"
-	"github.com/raykavin/infra-lens/internal/domain/access"
 	"github.com/raykavin/infra-lens/internal/domain/entity"
 	"github.com/raykavin/infra-lens/internal/domain/errs"
 	vo "github.com/raykavin/infra-lens/internal/domain/valueobject"
@@ -104,25 +103,26 @@ func (r *ruleRepo) ListEnabled(context.Context) ([]entity.NotificationRule, erro
 	return list, nil
 }
 
-// knownUsers are the users who signed in: Ana as an operator, Bruno with
-// a role the platform does not recognize.
+// knownUsers are the accounts: Ana, an operator, and Bruno, whose account
+// is disabled.
 type knownUsers struct{ port.UserRepository }
+
+var disabledAt = time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
 
 var recipients = []entity.User{
 	{
-		ID:      1,
-		Issuer:  "https://sso.test",
-		Subject: "ana",
-		Name:    "Ana",
-		Email:   "ana@example.com",
-		Roles:   entity.Roles{"il-operator"},
+		ID:       1,
+		Username: "ana",
+		Name:     "Ana",
+		Email:    "ana@example.com",
+		Profile:  "operator",
 	},
 	{
-		ID:      2,
-		Issuer:  "https://sso.test",
-		Subject: "bruno",
-		Name:    "Bruno",
-		Roles:   entity.Roles{"guest"},
+		ID:         2,
+		Username:   "bruno",
+		Name:       "Bruno",
+		Profile:    "viewer",
+		DisabledAt: &disabledAt,
 	},
 }
 
@@ -236,7 +236,6 @@ func ruleRouter(t *testing.T) *gin.Engine {
 			Push:     devices,
 			Audit:    rec,
 			Now:      time.Now,
-			Mapping:  access.Mapping{access.Viewer: {"il-viewer"}, access.Operator: {"il-operator"}, access.Admin: {"il-admin"}},
 		}
 		h.Deliveries = &delivery.Service{Repo: deliveryRepo{}}
 	})
@@ -283,7 +282,7 @@ func TestRules_KeepManyRecipientsWithoutDuplicates(t *testing.T) {
 		UpdatedBy  string   `json:"updated_by"`
 	}](t, env)
 	if w.Code != http.StatusCreated || !slices.Equal(got.WebhookIDs, []uint{1, 2}) || !slices.Equal(got.UserIDs, []uint{1, 2}) ||
-		!slices.Equal(got.Kinds, []string{"cpu", "disk"}) || got.UpdatedBy != "il-admin" {
+		!slices.Equal(got.Kinds, []string{"cpu", "disk"}) || got.UpdatedBy != "Conta admin" {
 		t.Fatalf("create: %d %s", w.Code, w.Body)
 	}
 	if w, env := do(t, r, "POST", "/api/v1/notification-rules", strings.Replace(ruleBody, "Production", "PRODUCTION", 1), true); w.Code != http.StatusConflict ||
@@ -351,11 +350,12 @@ func TestRules_RecipientsShowWhoCanReceive(t *testing.T) {
 		Alerts     bool `json:"alerts"`
 		Containers bool `json:"containers"`
 		Devices    int  `json:"devices"`
+		Disabled   bool `json:"disabled"`
 	}](t, env)
-	// Ana may see alerts and containers and has two browsers; Bruno has no
-	// recognized role, so rules never notify him.
+	// Ana may see alerts and containers and has two browsers; Bruno's
+	// account is disabled, so rules never notify him.
 	if w.Code != http.StatusOK || len(got) != 2 || !got[0].Alerts || !got[0].Containers || got[0].Devices != 2 ||
-		got[1].Alerts || got[1].Devices != 0 {
+		got[1].Alerts || got[1].Devices != 0 || !got[1].Disabled {
 		t.Fatalf("recipients: %d %s", w.Code, w.Body)
 	}
 }

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Starts the API and the Vite dev server for local testing with no SSO
-# (every visitor is the default administrator). The first run prepares, in
-# .dev/ at the repository root (gitignored): the configuration (the example
-# with the oidc section emptied), a master key and, when no PostgreSQL is
+# Starts the API and the Vite dev server for local testing. The first run
+# prepares, in .dev/ at the repository root (gitignored): the configuration
+# (a copy of the example), a master key and, when no PostgreSQL is
 # reachable, a local cluster. Later runs reuse them; edit .dev/api.yml to
-# change settings (an SSO, for example). Ctrl+C stops everything.
+# change settings. The first access in the browser creates the
+# administrator (local accounts). Ctrl+C stops everything.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
@@ -13,9 +13,8 @@ PG_PORT="${DEV_PG_PORT:-55432}"
 mkdir -p "$DEV"
 
 if [[ ! -s "$DEV/api.yml" ]]; then
-  sed -E '/^oidc:/,/^[a-z]/ s/^(  (issuer_url|client_id|client_secret|redirect_uri|post_login_redirect_uri|post_logout_redirect_uri):).*/\1 ""/' \
-    "$ROOT/backend/configs/api.example.yml" >"$DEV/api.yml"
-  echo "Created .dev/api.yml (no SSO)."
+  cp "$ROOT/backend/configs/api.example.yml" "$DEV/api.yml"
+  echo "Created .dev/api.yml."
 fi
 
 # Encrypts the credentials stored in the database: keep it with the database.

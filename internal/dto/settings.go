@@ -64,20 +64,13 @@ type PreferencesRequest struct {
 	Values map[string]json.RawMessage `json:"values" binding:"required,min=1,max=50" swaggertype:"object"`
 } // @name PreferencesRequest
 
-// AccessProfile is a built-in profile, its permissions and the SSO roles
-// that grant it.
+// AccessProfile is a built-in profile and its permissions.
 type AccessProfile struct {
 	ID          string   `json:"id" enums:"viewer,operator,admin"`
 	Permissions []string `json:"permissions"`
-	SSORoles    []string `json:"sso_roles"`
 } // @name AccessProfile
 
-// AccessCatalog explains how SSO roles become platform permissions.
+// AccessCatalog lists the built-in profiles; each account has one.
 type AccessCatalog struct {
-	Issuer     string `json:"issuer"`
-	RolesClaim string `json:"roles_claim"`
-	// RevalidateSeconds is how soon a role change or a disabled account in
-	// the SSO reaches open sessions.
-	RevalidateSeconds float64         `json:"revalidate_seconds"`
-	Profiles          []AccessProfile `json:"profiles"`
+	Profiles []AccessProfile `json:"profiles"`
 } // @name AccessCatalog

@@ -255,7 +255,7 @@ func (s *Service) fanOut(ctx context.Context, m message, rules []entity.Notifica
 			if err != nil {
 				return nil, err
 			}
-			if u == nil || !u.accepts(s.Mapping, m.trigger) {
+			if u == nil || !u.accepts(m.trigger) {
 				continue
 			}
 			for _, sub := range u.subs {
@@ -406,11 +406,12 @@ type recipient struct {
 	subs  []entity.PushSubscription
 }
 
-// accepts reports whether the user may and wants to receive t: they must
-// be allowed to see the alert (alerts:read, and containers:read for a
-// container alert), and their preferences must ask for it.
-func (r *recipient) accepts(m access.Mapping, t notification.Trigger) bool {
-	if !m.Allows(r.user.Roles, access.AlertsRead) || (t.Kind.IsDocker() && !m.Allows(r.user.Roles, access.ContainersRead)) {
+// accepts reports whether the user may and wants to receive t: an enabled
+// account whose profile may see the alert (alerts:read, and
+// containers:read for a container alert), with preferences asking for it.
+func (r *recipient) accepts(t notification.Trigger) bool {
+	profile, _ := access.ParseProfile(r.user.Profile)
+	if r.user.Disabled() || !profile.Grants(access.AlertsRead) || (t.Kind.IsDocker() && !profile.Grants(access.ContainersRead)) {
 		return false
 	}
 	return r.prefs.Wants(t)

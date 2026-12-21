@@ -120,18 +120,9 @@ func TestEvaluateChannel_IsUnknownWithoutRecentResults(t *testing.T) {
 }
 
 func TestEvaluateAuth(t *testing.T) {
-	check(t, "no sso", EvaluateAuth(Auth{}), Normal, "no_sso")
-	check(t, "provider down", EvaluateAuth(Auth{SSO: true}), Critical, "provider_unreachable")
-	check(t, "revalidation", EvaluateAuth(Auth{
-		SSO:                 true,
-		ProviderReady:       true,
-		RevalidationFailing: 2,
-	}), Attention,
-		"revalidation_failing")
-	check(t, "sso ok", EvaluateAuth(Auth{
-		SSO:           true,
-		ProviderReady: true,
-	}), Normal)
+	check(t, "signing in", EvaluateAuth(Auth{}), Normal)
+	check(t, "first access pending", EvaluateAuth(Auth{SetupRequired: true}), Attention, "setup_required")
+	check(t, "locked accounts", EvaluateAuth(Auth{LockedAccounts: 2}), Attention, "locked_accounts")
 }
 
 func TestEvaluateRequests(t *testing.T) {

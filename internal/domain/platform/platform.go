@@ -222,29 +222,25 @@ func EvaluateChannel(c Channel) Verdict {
 	return v
 }
 
-// Auth is the state of sign-in.
+// Auth is the state of sign-in with local accounts.
 type Auth struct {
-	SSO bool
-	// ProviderReady: the SSO discovery succeeded (logins can start).
-	ProviderReady bool
-	// RevalidationFailing counts live sessions whose last revalidation with
-	// the provider failed.
-	RevalidationFailing int
+	// SetupRequired: no account has a password yet, so the first access
+	// (which makes its author the administrator) is open to whoever comes.
+	SetupRequired bool
+	// LockedAccounts are locked after repeated wrong passwords: someone
+	// guessing, or a forgotten password.
+	LockedAccounts int
 }
 
-// EvaluateAuth judges sign-in. Without SSO every visitor is the default
-// administrator: available, flagged as such.
+// EvaluateAuth judges sign-in: both a pending first access and locked
+// accounts need someone's attention.
 func EvaluateAuth(a Auth) Verdict {
 	v := Verdict{State: Normal}
-	if !a.SSO {
-		v.Reasons = append(v.Reasons, "no_sso")
-		return v
+	if a.SetupRequired {
+		v.raise(Attention, "setup_required")
 	}
-	if !a.ProviderReady {
-		v.raise(Critical, "provider_unreachable")
-	}
-	if a.RevalidationFailing > 0 {
-		v.raise(Attention, "revalidation_failing")
+	if a.LockedAccounts > 0 {
+		v.raise(Attention, "locked_accounts")
 	}
 	return v
 }

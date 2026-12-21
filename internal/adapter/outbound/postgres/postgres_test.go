@@ -47,7 +47,7 @@ func openTestDB(t *testing.T) *DB {
 	err = gdb.Exec(`TRUNCATE notification_attempts, notification_deliveries, notification_rule_users, notification_rule_webhooks,
 		notification_rules, notification_outbox, push_subscriptions, webhooks, server_settings, settings_global, user_preferences, disk_io_samples, net_samples, container_policies, container_events, container_samples, containers, docker_statuses,
 		key_installations, audit_events, alert_events, alerts, incidents,
-		filesystem_samples, collections, server_statuses, servers, credentials RESTART IDENTITY`).Error
+		filesystem_samples, collections, server_statuses, servers, credentials, auth_sessions, users RESTART IDENTITY`).Error
 	if err != nil {
 		t.Fatal(err)
 	}

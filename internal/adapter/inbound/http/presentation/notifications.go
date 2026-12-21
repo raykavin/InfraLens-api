@@ -146,6 +146,7 @@ func Recipient(r rule.Recipient) dto.Recipient {
 		Alerts:      r.Alerts,
 		Containers:  r.Containers,
 		Devices:     r.Devices,
+		Disabled:    r.User.Disabled(),
 		LastLoginAt: r.User.LastLoginAt,
 	}
 }

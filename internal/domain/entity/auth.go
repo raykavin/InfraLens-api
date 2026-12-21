@@ -1,54 +1,27 @@
 package entity
 
-import (
-	"database/sql/driver"
-	"encoding/json"
-	"fmt"
-	"time"
-)
+import "time"
 
-// Roles is a JSON list of SSO role names, kept verbatim (case-sensitive).
-type Roles []string
-
-func (r Roles) Value() (driver.Value, error) {
-	if r == nil {
-		r = Roles{}
-	}
-	b, err := json.Marshal([]string(r))
-	return string(b), err
-}
-
-func (r *Roles) Scan(src any) error {
-	var b []byte
-	switch v := src.(type) {
-	case []byte:
-		b = v
-	case string:
-		b = []byte(v)
-	case nil:
-		*r = Roles{}
-		return nil
-	default:
-		return fmt.Errorf("roles: unsupported type %T", src)
-	}
-	return json.Unmarshal(b, (*[]string)(r))
-}
-
-// User is a person known to the platform after an SSO login, identified by
-// the OIDC issuer and subject. Name, e-mail and username are presentation
-// attributes; access derives only from Roles (assigned in the SSO).
+// User is a local account: a username and a password (stored only as an
+// argon2id hash) and the built-in profile that decides its permissions
+// (internal/domain/access). Name and e-mail are presentation attributes.
 type User struct {
-	ID             uint `gorm:"primaryKey"`
-	Issuer         string
-	Subject        string
-	Name           string
-	Email          string
-	Username       string
-	Roles          Roles `gorm:"type:jsonb"`
-	RolesCheckedAt time.Time
-	LastLoginAt    time.Time
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	ID                uint `gorm:"primaryKey"`
+	Username          string
+	Name              string
+	Email             string
+	Profile           string
+	PasswordHash      string `json:"-"`
+	PasswordChangedAt *time.Time
+	// DisabledAt set: the account can't sign in and receives no notifications.
+	DisabledAt *time.Time
+	// FailedLogins counts wrong passwords in a row; LockedUntil, once they
+	// reach the limit, refuses sign-ins until then.
+	FailedLogins int
+	LockedUntil  *time.Time
+	LastLoginAt  *time.Time
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
 }
 
 // DisplayName is the best human label for audit trails and recipient lists.
@@ -58,35 +31,22 @@ func (u User) DisplayName() string {
 			return s
 		}
 	}
-	return u.Subject
+	return "usuário"
 }
 
-// AuthSession is a BFF session. The browser holds only an opaque token;
-// TokenHash is its SHA-256 and Tokens the IdP token set encrypted at rest.
+// Disabled reports whether the account is disabled.
+func (u User) Disabled() bool { return u.DisabledAt != nil }
+
+// AuthSession is a server-side session. The browser holds only an opaque
+// token in an HttpOnly cookie; TokenHash is its SHA-256.
 type AuthSession struct {
-	ID                 uint `gorm:"primaryKey"`
-	TokenHash          []byte
-	UserID             uint
-	Tokens             []byte
-	CreatedAt          time.Time
-	LastSeenAt         time.Time
-	RevalidatedAt      time.Time
-	RevalidateFailedAt *time.Time
-	ExpiresAt          time.Time
-	UserAgent          string
+	ID         uint `gorm:"primaryKey"`
+	TokenHash  []byte
+	UserID     uint
+	CreatedAt  time.Time
+	LastSeenAt time.Time
+	ExpiresAt  time.Time
+	UserAgent  string
 }
 
 func (AuthSession) TableName() string { return "auth_sessions" }
-
-// LoginRequest is one pending Authorization Code request: single use, bound
-// to the browser that started it, with the PKCE verifier encrypted.
-type LoginRequest struct {
-	StateHash   []byte `gorm:"primaryKey"`
-	BrowserHash []byte
-	NonceHash   []byte
-	Verifier    []byte
-	ReturnTo    string
-	ExpiresAt   time.Time
-}
-
-func (LoginRequest) TableName() string { return "oidc_login_requests" }

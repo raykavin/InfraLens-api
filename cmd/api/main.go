@@ -15,7 +15,7 @@ import (
 
 // @title			infra-lens API
 // @version		1.0
-// @description	Continuous monitoring of Linux servers over SSH. Sign-in goes through the SSO (OIDC, GET /auth/login); the browser holds only the HttpOnly session cookie. Every route except login, callback and logout needs a session and the permission of its operation (401 without a session, 403 without the permission). Mutating requests need the csrf_token cookie echoed in the X-CSRF-Token header.
+// @description	Continuous monitoring of Linux servers over SSH. Users sign in with a local username and password (POST /auth/login; the first access, POST /auth/setup, creates the administrator); the browser holds only the HttpOnly session cookie. Every route except sign-in, the first access and logout needs a session and the permission of its profile (401 without a session, 403 without the permission). Mutating requests need the csrf_token cookie echoed in the X-CSRF-Token header.
 // @BasePath		/api/v1
 func main() {
 	if err := run(); err != nil {

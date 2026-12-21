@@ -18,7 +18,6 @@ func examplePath(t *testing.T) string {
 func TestLoad_ExampleIsValidWithEnvReferences(t *testing.T) {
 	t.Setenv("INFRALENS_DATABASE_DSN", "postgres://u:p@db:5432/x?sslmode=disable")
 	t.Setenv("INFRALENS_MASTER_KEY", "placeholder")
-	t.Setenv("INFRALENS_OIDC_CLIENT_SECRET", "placeholder")
 	cfg, err := Load(Options{
 		Path:     examplePath(t),
 		Defaults: ApplyDefaults,
@@ -33,8 +32,8 @@ func TestLoad_ExampleIsValidWithEnvReferences(t *testing.T) {
 	if cfg.Server.Host != "127.0.0.1" || cfg.Monitoring.CollectInterval != time.Minute || cfg.Alerts.Disk.Critical != 90 ||
 		cfg.Retention.Metrics != 720*time.Hour || cfg.Application.HealthServerListenPort != 3001 ||
 		cfg.Docker.CollectInterval != time.Minute || cfg.Docker.Alerts.Restarts.Warning != 3 ||
-		cfg.OIDC.RevalidateInterval != 5*time.Minute || cfg.OIDC.ClientSecret != "placeholder" ||
-		len(cfg.OIDC.RoleMapping.Admin) != 1 || cfg.Notifications.MaxAttempts != 5 ||
+		cfg.Auth.SessionIdleTimeout != 8*time.Hour || cfg.Auth.MaxFailedLogins != 5 || cfg.Auth.LockoutDuration != 15*time.Minute ||
+		cfg.Auth.SessionCookieName != "il_session" || cfg.Notifications.MaxAttempts != 5 ||
 		cfg.Notifications.Push.Firebase.Enabled || !*cfg.Docker.Alerts.Unhealthy {
 		t.Fatalf("unexpected values: %+v", cfg)
 	}
@@ -46,7 +45,6 @@ func TestLoad_DeployConfigIsValid(t *testing.T) {
 	for k, v := range map[string]string{
 		"INFRALENS_DB_PASSWORD": "placeholder", "INFRALENS_MASTER_KEY": "placeholder",
 		"INFRALENS_PUBLIC_URL": "http://127.0.0.1:8083", "INFRALENS_COOKIE_SECURE": "false",
-		"INFRALENS_OIDC_CLIENT_SECRET": "",
 	} {
 		t.Setenv(k, v)
 	}
@@ -59,23 +57,13 @@ func TestLoad_DeployConfigIsValid(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.OIDC.Configured() || cfg.OIDC.CookieSecure || cfg.Server.Host != "0.0.0.0" ||
+	if cfg.Auth.CookieSecure || cfg.Auth.MaxFailedLogins != 5 || cfg.Server.Host != "0.0.0.0" ||
 		cfg.Databases.Local.DSN != "postgres://infralens:placeholder@postgres:5432/infralens?sslmode=disable" ||
 		cfg.Security.MasterKey != "placeholder" || cfg.CORS.AllowedOrigins[0] != "http://127.0.0.1:8083" ||
 		cfg.Notifications.Push.Firebase.Enabled {
 		t.Fatalf("unexpected values: %+v", cfg)
 	}
 
-	// The secret of the SSO client alone is a partly filled oidc section.
-	t.Setenv("INFRALENS_OIDC_CLIENT_SECRET", "placeholder")
-	if _, err := Load(Options{
-		Path:     path,
-		Defaults: ApplyDefaults,
-		Validate: ValidateAPI,
-	}); err == nil ||
-		!strings.Contains(err.Error(), "oidc.issuer_url") {
-		t.Fatalf("partly filled oidc section accepted: %v", err)
-	}
 }
 
 func TestLoad_RejectsInvalidSettings(t *testing.T) {
@@ -85,15 +73,10 @@ func TestLoad_RejectsInvalidSettings(t *testing.T) {
 	}
 	t.Setenv("INFRALENS_DATABASE_DSN", "postgres://x")
 	t.Setenv("INFRALENS_MASTER_KEY", "placeholder")
-	t.Setenv("INFRALENS_OIDC_CLIENT_SECRET", "placeholder")
 	cases := map[string]struct{ from, to, want string }{
-		"no role mapping":     {"role_mapping:\n    viewer: [\"infra-lens-viewer\"]\n    operator: [\"infra-lens-operator\"]\n    admin: [\"infra-lens-admin\"]", "role_mapping: {}", "role_mapping"},
 		"same_site none":      {`cookie_same_site: "lax"`, `cookie_same_site: "none"`, "cookie_secure"},
-		"revalidate too slow": {`revalidate_interval: 5m`, `revalidate_interval: 9h`, "revalidate_interval"},
-		"no client secret":    {`client_secret: "${INFRALENS_OIDC_CLIENT_SECRET}"`, `client_secret: ""`, "client_secret"},
-		// A partly filled oidc section never falls back to running without SSO.
-		"no issuer":           {`issuer_url: "https://sso.example.com/realms/infra"`, `issuer_url: ""`, "oidc.issuer_url"},
-		"no client id":        {`client_id: "infra-lens"`, `client_id: ""`, "oidc.client_id"},
+		"lockout too long":    {`lockout_duration: 15m`, `lockout_duration: 48h`, "auth.lockout_duration"},
+		"no lockout":          {`max_failed_logins: 5`, `max_failed_logins: 1000`, "auth.max_failed_logins"},
 		"idle above absolute": {`session_idle_timeout: 8h`, `session_idle_timeout: 48h`, "session_idle_timeout"},
 		"no master key":       {`master_key: "${INFRALENS_MASTER_KEY}"`, `master_key: ""`, "security.master_key"},
 		"two key sources":     {`# master_key_file:`, `master_key_file:`, "exactly one"},
@@ -128,9 +111,8 @@ func TestLoad_RejectsInvalidSettings(t *testing.T) {
 	}
 }
 
-// Without an oidc section the API runs without SSO (every visitor is the
-// default administrator).
-func TestLoad_WithoutOIDCSectionRunsWithoutSSO(t *testing.T) {
+// Without an auth section the API runs with the default sign-in policy.
+func TestLoad_WithoutAuthSectionUsesTheDefaults(t *testing.T) {
 	base, err := os.ReadFile(examplePath(t))
 	if err != nil {
 		t.Fatal(err)
@@ -138,16 +120,16 @@ func TestLoad_WithoutOIDCSectionRunsWithoutSSO(t *testing.T) {
 	t.Setenv("INFRALENS_DATABASE_DSN", "postgres://x")
 	t.Setenv("INFRALENS_MASTER_KEY", "placeholder")
 	var kept []string
-	inOIDC := false
+	inAuth := false
 	for _, line := range strings.Split(string(base), "\n") {
-		if strings.HasPrefix(line, "oidc:") {
-			inOIDC = true
+		if strings.HasPrefix(line, "auth:") {
+			inAuth = true
 			continue
 		}
-		if inOIDC && (line == "" || strings.HasPrefix(line, " ") || strings.HasPrefix(line, "#")) {
+		if inAuth && (line == "" || strings.HasPrefix(line, " ") || strings.HasPrefix(line, "#")) {
 			continue
 		}
-		inOIDC = false
+		inAuth = false
 		kept = append(kept, line)
 	}
 	path := filepath.Join(t.TempDir(), "api.yml")
@@ -162,8 +144,10 @@ func TestLoad_WithoutOIDCSectionRunsWithoutSSO(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.OIDC.Configured() {
-		t.Fatal("an absent oidc section configured an SSO")
+	a := cfg.Auth
+	if a.SessionCookieName != "il_session" || a.CookieSameSite != "lax" || a.SessionIdleTimeout != 8*time.Hour ||
+		a.SessionAbsoluteTimeout != 24*time.Hour || a.MaxFailedLogins != 5 || a.LockoutDuration != 15*time.Minute {
+		t.Fatalf("defaults %+v", a)
 	}
 }
 
@@ -175,7 +159,6 @@ func TestLoad_DockerTimeoutDefaultFitsInterval(t *testing.T) {
 	}
 	t.Setenv("INFRALENS_DATABASE_DSN", "postgres://x")
 	t.Setenv("INFRALENS_MASTER_KEY", "placeholder")
-	t.Setenv("INFRALENS_OIDC_CLIENT_SECRET", "placeholder")
 	const line = "command_timeout: 45s"
 	if !strings.Contains(string(base), line) {
 		t.Fatalf("example no longer contains %q", line)
@@ -205,7 +188,6 @@ func TestLoad_UnhealthyAlertsOnByDefault(t *testing.T) {
 	}
 	t.Setenv("INFRALENS_DATABASE_DSN", "postgres://x")
 	t.Setenv("INFRALENS_MASTER_KEY", "placeholder")
-	t.Setenv("INFRALENS_OIDC_CLIENT_SECRET", "placeholder")
 	const line = "    unhealthy: true\n"
 	if !strings.Contains(string(base), line) {
 		t.Fatalf("example no longer contains %q", line)
@@ -241,7 +223,6 @@ func TestLoad_FirebaseNeedsTheProjectOneCredentialSourceAndTheWebApp(t *testing.
 	}
 	t.Setenv("INFRALENS_DATABASE_DSN", "postgres://x")
 	t.Setenv("INFRALENS_MASTER_KEY", "placeholder")
-	t.Setenv("INFRALENS_OIDC_CLIENT_SECRET", "placeholder")
 	t.Setenv("INFRALENS_FIREBASE_CREDENTIALS", `{"type":"service_account"}`)
 	vapid := strings.Repeat("B", 87)
 	enabled := strings.NewReplacer(

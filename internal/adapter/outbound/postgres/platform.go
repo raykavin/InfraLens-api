@@ -75,8 +75,9 @@ func (r PlatformReader) AuditFailuresSince(ctx context.Context, since time.Time,
 
 func (r PlatformReader) Sessions(ctx context.Context, now time.Time) (port.SessionCounts, error) {
 	var res port.SessionCounts
-	err := r.conn(ctx).Raw(`SELECT count(*) AS active,
-		count(*) FILTER (WHERE revalidate_failed_at IS NOT NULL) AS revalidation_failing
-		FROM auth_sessions WHERE expires_at > ?`, now).Scan(&res).Error
+	err := r.conn(ctx).Raw(`SELECT
+		(SELECT count(*) FROM auth_sessions WHERE expires_at > ?) AS active,
+		(SELECT count(*) FROM users WHERE locked_until > ? AND disabled_at IS NULL) AS locked_accounts,
+		NOT EXISTS (SELECT 1 FROM users WHERE password_hash <> '') AS setup_required`, now, now).Scan(&res).Error
 	return res, mapErr(err)
 }

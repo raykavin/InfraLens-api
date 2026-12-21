@@ -7,7 +7,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/raykavin/infra-lens/internal/domain/access"
 	"github.com/raykavin/infra-lens/internal/domain/entity"
 	"github.com/raykavin/infra-lens/internal/port"
 )
@@ -40,17 +39,14 @@ type Service struct {
 	Users       port.UserRepository
 	Push        port.PushRepository
 	Preferences port.PreferenceRepository
-	// Mapping tells which users may receive which alerts, from the SSO
-	// roles of their last sign-in.
-	Mapping  access.Mapping
-	Channels map[string]Channel // by entity.Channel*
-	Settings port.Settings
-	Tx       port.TransactionRunner
-	Events   port.EventPublisher
-	Log      port.Logger
-	Now      func() time.Time
-	Tick     time.Duration // defaults to 2 s
-	Workers  int           // defaults to 8
+	Channels    map[string]Channel // by entity.Channel*
+	Settings    port.Settings
+	Tx          port.TransactionRunner
+	Events      port.EventPublisher
+	Log         port.Logger
+	Now         func() time.Time
+	Tick        time.Duration // defaults to 2 s
+	Workers     int           // defaults to 8
 
 	wake chan struct{}
 	once sync.Once

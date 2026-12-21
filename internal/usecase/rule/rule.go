@@ -9,7 +9,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/raykavin/infra-lens/internal/domain/access"
 	"github.com/raykavin/infra-lens/internal/domain/entity"
 	"github.com/raykavin/infra-lens/internal/domain/errs"
 	"github.com/raykavin/infra-lens/internal/domain/notification"
@@ -38,10 +37,8 @@ type Service struct {
 	Webhooks port.WebhookRepository
 	Users    port.UserRepository
 	Push     port.PushRepository
-	// Mapping tells which users may receive alerts, from their SSO roles.
-	Mapping access.Mapping
-	Audit   *audit.Recorder
-	Now     func() time.Time
+	Audit    *audit.Recorder
+	Now      func() time.Time
 }
 
 // Input is what an administrator sets on a rule. Empty filter lists match

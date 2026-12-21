@@ -52,11 +52,13 @@ type OperationCount struct {
 	LastAt    time.Time
 }
 
-// SessionCounts counts live sessions; RevalidationFailing are the ones whose
-// last revalidation with the SSO provider failed.
+// SessionCounts is the state of sign-in: live sessions, accounts locked
+// after repeated wrong passwords, and whether the first access (which
+// creates the administrator) is still pending.
 type SessionCounts struct {
-	Active              int
-	RevalidationFailing int
+	Active         int
+	LockedAccounts int
+	SetupRequired  bool
 }
 
 // HealthProbe checks the database and reads the process runtime.

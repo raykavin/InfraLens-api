@@ -156,7 +156,7 @@ func newRouter(t *testing.T, tweak ...func(*handler.Handlers)) (*gin.Engine, *ev
 		Events:   hub,
 		Now:      now,
 	}
-	authSvc := newAuth()
+	authSvc, usersSvc, _ := newAuth()
 	h := &handler.Handlers{
 		Servers: &server.Service{
 			Servers:    serverRepo{},
@@ -186,18 +186,13 @@ func newRouter(t *testing.T, tweak ...func(*handler.Handlers)) (*gin.Engine, *ev
 			Tx:   txRunner{},
 			Now:  now,
 		},
-		Access: handler.AccessInfo{
-			Issuer:     "https://sso.test",
-			RolesClaim: "roles",
-		},
 		HealthCheck: func(context.Context) (any, bool) { return map[string]string{"database": "up"}, true },
 		Auth:        authSvc,
+		Users:       usersSvc,
 		Cookies: handler.SessionCookies{
 			Name:     sessionCookie,
 			Path:     "/",
 			SameSite: http.SameSiteStrictMode,
-			AppURL:   origin + "/",
-			MaxLogin: 10 * time.Minute,
 		},
 	}
 	for _, f := range tweak {
@@ -207,11 +202,7 @@ func newRouter(t *testing.T, tweak ...func(*handler.Handlers)) (*gin.Engine, *ev
 	api.Register(r, h, api.Options{
 		AllowedOrigins: []string{origin},
 		SessionCookie:  sessionCookie,
-		Verifier: &api.SessionVerifier{
-			Auth:     authSvc,
-			Mapping:  authSvc.Cfg.Mapping,
-			ClientID: "infra-lens",
-		},
+		Verifier:       &api.SessionVerifier{Auth: authSvc},
 	})
 	api.RegisterHealth(r, h)
 	return r, hub

@@ -144,14 +144,16 @@ type PlatformRetention struct {
 	IntervalSeconds float64    `json:"interval_seconds"`
 } // @name PlatformRetention
 
-// PlatformAuth is sign-in. provider_ready is null without SSO; the session
-// counts are null when they could not be read.
+// PlatformAuth is sign-in with local accounts; its counts are null when
+// they could not be read.
 type PlatformAuth struct {
 	PlatformVerdict
-	SSO                 bool  `json:"sso"`
-	ProviderReady       *bool `json:"provider_ready"`
-	ActiveSessions      *int  `json:"active_sessions"`
-	RevalidationFailing *int  `json:"revalidation_failing"`
+	// SetupRequired: no account has a password yet; the first access makes
+	// its author the administrator. Null when it could not be read.
+	SetupRequired  *bool `json:"setup_required"`
+	ActiveSessions *int  `json:"active_sessions"`
+	// LockedAccounts are locked after repeated wrong passwords.
+	LockedAccounts *int `json:"locked_accounts"`
 } // @name PlatformAuth
 
 // PlatformKeyOperations counts the key installs and removals kept in

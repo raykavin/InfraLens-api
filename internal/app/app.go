@@ -89,13 +89,13 @@ func New(root context.Context, cfg *config.Config, configPath string, log port.L
 // ctx) and closes the database.
 func (a *App) Run(ctx context.Context) error {
 	s := a.cfg.Server
-	if !a.cfg.OIDC.Configured() {
-		a.log.Warn("no SSO configured (oidc section empty): every visitor is signed in as the default administrator; " +
-			"configure oidc before giving others access")
+	if pending, err := a.uc.auth.SetupRequired(ctx); err == nil && pending {
+		a.log.Warn("first access pending: whoever opens the platform first creates the administrator account; " +
+			"do it before exposing the platform to others")
 	}
-	if ip := net.ParseIP(s.Host); (ip == nil || !ip.IsLoopback()) && !a.cfg.OIDC.CookieSecure {
-		a.log.WithField("host", s.Host).Warn("API exposed beyond localhost with oidc.cookie_secure off: session cookies and " +
-			"temporary SSH credentials travel in clear text; serve it over HTTPS (reverse proxy or server.tls)")
+	if ip := net.ParseIP(s.Host); (ip == nil || !ip.IsLoopback()) && !a.cfg.Auth.CookieSecure {
+		a.log.WithField("host", s.Host).Warn("API exposed beyond localhost with auth.cookie_secure off: session cookies, " +
+			"passwords and temporary SSH credentials travel in clear text; serve it over HTTPS (reverse proxy or server.tls)")
 	}
 
 	apiCfg := httpserver.NewGin(s.ListenPort, s.TLSEnabled(), tlsPath(s, true), tlsPath(s, false), s.NoRouteRedir,
@@ -108,14 +108,10 @@ func (a *App) Run(ctx context.Context) error {
 	apiSrv.SetupRoutes(func(r *gin.Engine) {
 		api.Register(r, a.handlers, api.Options{
 			AllowedOrigins: a.cfg.CORS.AllowedOrigins,
-			SecureCookies:  a.cfg.OIDC.CookieSecure,
-			SessionCookie:  a.cfg.OIDC.SessionCookieName,
+			SecureCookies:  a.cfg.Auth.CookieSecure,
+			SessionCookie:  a.cfg.Auth.SessionCookieName,
 			Metrics:        a.requests,
-			Verifier: &api.SessionVerifier{
-				Auth:     a.uc.auth,
-				Mapping:  a.uc.auth.Cfg.Mapping,
-				ClientID: a.cfg.OIDC.ClientID,
-			},
+			Verifier:       &api.SessionVerifier{Auth: a.uc.auth},
 		})
 	})
 
@@ -136,7 +132,7 @@ func (a *App) Run(ctx context.Context) error {
 	go func() { defer wg.Done(); a.uc.scheduler.Start(runCtx) }()
 	go func() { defer wg.Done(); a.uc.docker.Start(runCtx) }()
 	go func() { defer wg.Done(); a.uc.retention.Start(runCtx) }()
-	// Notifications never depend on a session or on the SSO being reachable.
+	// Notifications never depend on a session.
 	go func() { defer wg.Done(); a.uc.deliveries.Start(runCtx) }()
 	go func() {
 		defer wg.Done()
@@ -162,14 +158,8 @@ func (a *App) Run(ctx context.Context) error {
 	return runErr
 }
 
-// cleanSessions reports an unreachable SSO early (logins wait for it; the
-// collector does not) and periodically removes expired sessions.
+// cleanSessions periodically removes expired and idle sessions.
 func (a *App) cleanSessions(ctx context.Context) {
-	if a.svc.idp != nil { // nil without SSO
-		if err := a.svc.idp.Discover(ctx); err != nil && ctx.Err() == nil {
-			a.log.WithError(err).Warn("SSO provider unreachable: logins fail until it answers; monitoring continues")
-		}
-	}
 	t := time.NewTicker(sessionCleanup)
 	defer t.Stop()
 	for {

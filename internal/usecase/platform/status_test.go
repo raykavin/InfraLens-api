@@ -146,7 +146,7 @@ func TestStatus_HealthyPlatform(t *testing.T) {
 	if p := problem(st, "channel.push"); p == nil || p.State != domain.Unknown {
 		t.Fatalf("push channel problem %+v", p)
 	}
-	if st.Application.EventSubscribers != 2 || len(st.Collectors) != 2 || st.Auth.SSO {
+	if st.Application.EventSubscribers != 2 || len(st.Collectors) != 2 || st.Auth.State != domain.Normal || st.Auth.Sessions == nil {
 		t.Fatalf("status %+v", st)
 	}
 }
@@ -226,11 +226,10 @@ func TestStatus_CachedForEveryCallerWithinCacheFor(t *testing.T) {
 	}
 }
 
-func TestStatus_SSOWithoutDiscoveryIsCritical(t *testing.T) {
-	s := newService(&fakeReader{})
-	s.SSO, s.ProviderReady = true, func() bool { return false }
+func TestStatus_APendingFirstAccessNeedsAttention(t *testing.T) {
+	s := newService(&fakeReader{sessions: port.SessionCounts{SetupRequired: true}})
 	st := s.Status(context.Background())
-	if st.Auth.State != domain.Critical || st.Auth.ProviderReady == nil || *st.Auth.ProviderReady {
+	if st.Auth.State != domain.Attention || !slices.Contains(st.Auth.Reasons, "setup_required") {
 		t.Fatalf("auth %+v", st.Auth)
 	}
 }

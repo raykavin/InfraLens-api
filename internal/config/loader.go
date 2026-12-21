@@ -24,7 +24,7 @@ type Options struct {
 	// mapstructure cannot express. Each entry point supplies its own,
 	// built from the ValidateX pieces below via Compose, since which
 	// sections are actually required depends on which binary is loading
-	// the file (e.g. cmd/api needs Server/OIDC, cmd/worker doesn't).
+	// the file (e.g. cmd/api needs Server/Auth, cmd/worker doesn't).
 	// A nil Validate skips validation entirely.
 	Validate func(*Config) error
 }
@@ -75,7 +75,7 @@ func Load(opts Options) (*Config, error) {
 // passes to Load from this, e.g.:
 //
 // config.Compose(config.ValidateApplication, config.ValidateServer,
-// config.ValidateOIDC, config.ValidateDatabases)
+// config.ValidateAuth, config.ValidateDatabases)
 func Compose(validators ...func(*Config) error) func(*Config) error {
 	return func(c *Config) error {
 		for _, v := range validators {
@@ -91,9 +91,8 @@ func Compose(validators ...func(*Config) error) func(*Config) error {
 }
 
 // ValidateAPI is the validation cmd/api runs, kept here so tests check the
-// same list. OIDC comes right after the server, so a partly filled oidc
-// section is reported as such. An empty one runs without SSO.
-var ValidateAPI = Compose(ValidateApplication, ValidateServer, ValidateOIDC, ValidateOIDCFlow, ValidateDatabases,
+// same list.
+var ValidateAPI = Compose(ValidateApplication, ValidateServer, ValidateAuth, ValidateDatabases,
 	ValidatePostgres, ValidateMonitoring, ValidateAlerts, ValidateDocker, ValidateRetention, ValidateNotifications,
 	ValidateSecurity)
 
@@ -126,62 +125,30 @@ func ValidateServer(c *Config) error {
 	return nil
 }
 
-// ValidateOIDC checks that OIDC is configured. Only entry points that
-// authenticate requests need this.
-func ValidateOIDC(c *Config) error {
-	o := c.OIDC
-	// Without SSO only the session settings below apply.
-	if o.Configured() {
-		if o.IssuerURL == "" {
-			return fmt.Errorf("oidc.issuer_url is required")
-		}
-		if o.ClientID == "" {
-			return fmt.Errorf("oidc.client_id is required")
-		}
-		if len(o.RoleMapping.Viewer)+len(o.RoleMapping.Operator)+len(o.RoleMapping.Admin) == 0 {
-			return fmt.Errorf("oidc.role_mapping must list at least one SSO role (users without a mapped role are denied)")
-		}
-	}
-	switch strings.ToLower(o.CookieSameSite) {
+// ValidateAuth checks the sign-in and session settings. Only entry points
+// that authenticate requests need this.
+func ValidateAuth(c *Config) error {
+	a := c.Auth
+	switch strings.ToLower(a.CookieSameSite) {
 	case "lax", "strict":
 	case "none":
-		if !o.CookieSecure {
-			return fmt.Errorf("oidc.cookie_same_site none requires oidc.cookie_secure")
+		if !a.CookieSecure {
+			return fmt.Errorf("auth.cookie_same_site none requires auth.cookie_secure")
 		}
 	default:
-		return fmt.Errorf("oidc.cookie_same_site must be lax, strict or none")
+		return fmt.Errorf("auth.cookie_same_site must be lax, strict or none")
 	}
-	if c.Server.TLSEnabled() && !o.CookieSecure {
-		return fmt.Errorf("oidc.cookie_secure must be true when server.tls is set")
+	if c.Server.TLSEnabled() && !a.CookieSecure {
+		return fmt.Errorf("auth.cookie_secure must be true when server.tls is set")
 	}
-	if o.SessionIdleTimeout <= 0 || o.SessionAbsoluteTimeout < o.SessionIdleTimeout {
-		return fmt.Errorf("oidc.session_idle_timeout must be > 0 and not above oidc.session_absolute_timeout")
+	if a.SessionIdleTimeout <= 0 || a.SessionAbsoluteTimeout < a.SessionIdleTimeout {
+		return fmt.Errorf("auth.session_idle_timeout must be > 0 and not above auth.session_absolute_timeout")
 	}
-	if o.RevalidateInterval <= 0 || o.RevalidateInterval >= o.SessionIdleTimeout || o.RevalidateGrace < 0 {
-		return fmt.Errorf("oidc.revalidate_interval must be > 0 and below oidc.session_idle_timeout; oidc.revalidate_grace >= 0")
+	if a.MaxFailedLogins < 1 || a.MaxFailedLogins > 100 {
+		return fmt.Errorf("auth.max_failed_logins must be between 1 and 100")
 	}
-	return nil
-}
-
-// ValidateOIDCFlow checks the additional OIDC fields required to run the
-// server-side Authorization Code login flow (see
-// internal/adapter/inbound/http/handler/auth.go). Only cmd/api needs this;
-// ValidateOIDC alone is enough for a process that only verifies tokens.
-func ValidateOIDCFlow(c *Config) error {
-	if !c.OIDC.Configured() {
-		return nil // no login flow without SSO
-	}
-	if c.OIDC.ClientSecret == "" {
-		return fmt.Errorf("oidc.client_secret is required")
-	}
-	if c.OIDC.RedirectURI == "" {
-		return fmt.Errorf("oidc.redirect_uri is required")
-	}
-	if c.OIDC.PostLoginRedirectURI == "" {
-		return fmt.Errorf("oidc.post_login_redirect_uri is required")
-	}
-	if c.OIDC.PostLogoutRedirectURI == "" {
-		return fmt.Errorf("oidc.post_logout_redirect_uri is required")
+	if a.LockoutDuration < time.Minute || a.LockoutDuration > 24*time.Hour {
+		return fmt.Errorf("auth.lockout_duration must be between 1m and 24h")
 	}
 	return nil
 }
@@ -197,33 +164,27 @@ func ValidateDatabases(c *Config) error {
 
 // ApplyDefaults fills optional settings left blank with safe defaults.
 func ApplyDefaults(c *Config) {
-	o := &c.OIDC
-	if len(o.Scopes) == 0 {
-		o.Scopes = []string{"openid", "profile", "email"}
+	au := &c.Auth
+	if au.SessionCookieName == "" {
+		au.SessionCookieName = "il_session"
 	}
-	if o.RolesClaim == "" {
-		o.RolesClaim = "roles"
+	if au.CookiePath == "" {
+		au.CookiePath = "/"
 	}
-	if o.SessionCookieName == "" {
-		o.SessionCookieName = "il_session"
+	if au.CookieSameSite == "" {
+		au.CookieSameSite = "lax"
 	}
-	if o.CookiePath == "" {
-		o.CookiePath = "/"
+	if au.SessionIdleTimeout == 0 {
+		au.SessionIdleTimeout = 8 * time.Hour
 	}
-	if o.CookieSameSite == "" {
-		o.CookieSameSite = "lax"
+	if au.SessionAbsoluteTimeout == 0 {
+		au.SessionAbsoluteTimeout = 24 * time.Hour
 	}
-	if o.SessionIdleTimeout == 0 {
-		o.SessionIdleTimeout = 8 * time.Hour
+	if au.MaxFailedLogins == 0 {
+		au.MaxFailedLogins = 5
 	}
-	if o.SessionAbsoluteTimeout == 0 {
-		o.SessionAbsoluteTimeout = 24 * time.Hour
-	}
-	if o.RevalidateInterval == 0 {
-		o.RevalidateInterval = 5 * time.Minute
-	}
-	if o.RevalidateGrace == 0 {
-		o.RevalidateGrace = 30 * time.Minute
+	if au.LockoutDuration == 0 {
+		au.LockoutDuration = 15 * time.Minute
 	}
 	if c.Server.Host == "" {
 		c.Server.Host = "127.0.0.1"

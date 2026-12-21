@@ -16,8 +16,8 @@ import (
 // and whenever events were dropped because the client was slow, it sends
 // "resync": the client then reloads its data through the REST API. Events
 // only say what changed; they never carry secrets. The session is checked
-// again at every keepalive: when it ended (logout, expiry, revoked or
-// changed SSO access) the stream sends "session_expired" and closes.
+// again at every keepalive: when it ended (logout, expiry, a new password
+// or a disabled account) the stream sends "session_expired" and closes.
 //
 //	@Summary	Change notifications (SSE)
 //	@Tags		system

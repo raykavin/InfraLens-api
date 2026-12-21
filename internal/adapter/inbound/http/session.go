@@ -3,6 +3,8 @@ package http
 import (
 	"context"
 	"crypto/sha256"
+	"slices"
+	"strconv"
 	"sync"
 	"time"
 
@@ -11,19 +13,17 @@ import (
 	"github.com/raykavin/gobox/oidcauth"
 
 	"github.com/raykavin/infra-lens/internal/adapter/inbound/http/handler"
-	"github.com/raykavin/infra-lens/internal/domain/access"
 	authuc "github.com/raykavin/infra-lens/internal/usecase/auth"
 	"github.com/raykavin/infra-lens/internal/userctx"
 )
 
 // SessionVerifier backs gobox's Authorization and RequireRole middlewares
-// with the BFF session: the "token" is the opaque session cookie, the
-// claims carry the user's revalidated SSO roles, and HasRole applies the
-// documented role → profile → permission mapping ("resource:action").
+// (their claims type comes from gobox/oidcauth; no OIDC provider is involved)
+// with the server-side session: the "token" is the opaque session cookie,
+// the claims carry the permissions of the user's profile, and HasRole
+// checks the route's permission ("resource:action") among them.
 type SessionVerifier struct {
-	Auth     *authuc.Service
-	Mapping  access.Mapping
-	ClientID string
+	Auth *authuc.Service
 
 	mu    sync.Mutex
 	cache map[[32]byte]cached
@@ -36,23 +36,30 @@ type cached struct {
 
 var _ middlewares.TokenVerifier = (*SessionVerifier)(nil)
 
+// claimsClient is where the claims carry the permissions.
+const claimsClient = "infra-lens"
+
 func (v *SessionVerifier) Verify(ctx context.Context, token string) (oidcauth.Claims, error) {
 	p, err := v.Auth.Resolve(ctx, token)
 	if err != nil {
 		return oidcauth.Claims{}, err
 	}
 	v.remember(token, p)
+	perms := make([]string, len(p.Permissions))
+	for i, perm := range p.Permissions {
+		perms[i] = string(perm)
+	}
 	return oidcauth.Claims{
-		Sub:               p.Subject,
+		Sub:               strconv.FormatUint(uint64(p.UserID), 10),
 		Email:             p.Email,
 		Name:              p.Name,
 		PreferredUsername: p.Username,
-		ResourceAccess:    map[string]map[string][]string{v.ClientID: {"roles": p.Roles}},
+		ResourceAccess:    map[string]map[string][]string{claimsClient: {"permissions": perms}},
 	}, nil
 }
 
 func (v *SessionVerifier) HasRole(claims oidcauth.Claims, permission string) bool {
-	return v.Mapping.Allows(claims.ResourceAccess[v.ClientID]["roles"], access.Permission(permission))
+	return slices.Contains(claims.ResourceAccess[claimsClient]["permissions"], permission)
 }
 
 // remember keeps the principal resolved by Verify for the rest of the same

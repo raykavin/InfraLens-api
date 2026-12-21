@@ -22,7 +22,6 @@ type repositories struct {
 	containers  postgres.ContainerRepository
 	users       postgres.UserRepository
 	sessions    postgres.SessionRepository
-	logins      postgres.LoginRequestRepository
 	settings    postgres.SettingsRepository
 	preferences postgres.PreferenceRepository
 	webhooks    postgres.WebhookRepository
@@ -49,7 +48,6 @@ func newRepositories(g *gorm.DB) *repositories {
 		containers:  postgres.ContainerRepository{DB: db},
 		users:       postgres.UserRepository{DB: db},
 		sessions:    postgres.SessionRepository{DB: db},
-		logins:      postgres.LoginRequestRepository{DB: db},
 		settings:    postgres.SettingsRepository{DB: db},
 		preferences: postgres.PreferenceRepository{DB: db},
 		webhooks:    postgres.WebhookRepository{DB: db},

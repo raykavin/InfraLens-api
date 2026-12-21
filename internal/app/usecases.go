@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/raykavin/infra-lens/internal/config"
-	"github.com/raykavin/infra-lens/internal/domain/access"
 	"github.com/raykavin/infra-lens/internal/domain/entity"
 	dm "github.com/raykavin/infra-lens/internal/domain/monitoring"
 	ds "github.com/raykavin/infra-lens/internal/domain/settings"
@@ -24,6 +23,7 @@ import (
 	"github.com/raykavin/infra-lens/internal/usecase/rule"
 	"github.com/raykavin/infra-lens/internal/usecase/server"
 	settingsuc "github.com/raykavin/infra-lens/internal/usecase/settings"
+	"github.com/raykavin/infra-lens/internal/usecase/user"
 	"github.com/raykavin/infra-lens/internal/usecase/webhook"
 )
 
@@ -33,12 +33,12 @@ const (
 	keyOpTimeout     = 2 * time.Minute  // one whole key install/remove
 	schedulerTick    = time.Second
 	collectionMargin = 5 * time.Second
-	loginTTL         = 10 * time.Minute // from /auth/login to the callback
-	sessionCleanup   = 10 * time.Minute // removal of expired sessions and login requests
+	sessionCleanup   = 10 * time.Minute // removal of expired and idle sessions
 )
 
 type usecases struct {
 	auth        *auth.Service
+	users       *user.Service
 	settings    *settingsuc.Service
 	account     *account.Service
 	audit       *audit.Recorder
@@ -116,9 +116,6 @@ func newPlatform(cfg *config.Config, r *repositories, s *services, u *usecases, 
 		Version:     cfg.Application.Version,
 		StartedAt:   obs.startedAt,
 		Now:         func() time.Time { return time.Now().UTC() },
-	}
-	if s.idp != nil { // a nil *oidc.Provider must not give a method value
-		p.SSO, p.ProviderReady = true, s.idp.Ready
 	}
 	return p
 }
@@ -257,15 +254,6 @@ func newUsecases(root context.Context, cfg *config.Config, r *repositories, s *s
 		WriteTimeout: writeTimeout,
 	}
 
-	o := cfg.OIDC
-	mapping := access.Mapping{access.Viewer: o.RoleMapping.Viewer, access.Operator: o.RoleMapping.Operator,
-		access.Admin: o.RoleMapping.Admin}
-	var idp port.IdentityProvider // a nil *oidc.Provider must not become a non-nil interface
-	if s.idp != nil {
-		idp = s.idp
-	} else {
-		mapping = auth.DefaultMapping()
-	}
 	webhooks := &webhook.Service{
 		Repo:     r.webhooks,
 		Enc:      s.enc,
@@ -308,7 +296,6 @@ func newUsecases(root context.Context, cfg *config.Config, r *repositories, s *s
 			Webhooks: r.webhooks,
 			Users:    r.users,
 			Push:     r.push,
-			Mapping:  mapping,
 			Audit:    rec,
 			Now:      now,
 		},
@@ -321,7 +308,6 @@ func newUsecases(root context.Context, cfg *config.Config, r *repositories, s *s
 			Users:       r.users,
 			Push:        r.push,
 			Preferences: r.preferences,
-			Mapping:     mapping,
 			Channels:    map[string]delivery.Channel{entity.ChannelWebhook: webhooks, entity.ChannelPush: pushes},
 			Settings:    settings,
 			Tx:          r.db,
@@ -332,20 +318,25 @@ func newUsecases(root context.Context, cfg *config.Config, r *repositories, s *s
 		auth: &auth.Service{
 			Users:    r.users,
 			Sessions: r.sessions,
-			Logins:   r.logins,
-			IdP:      idp,
-			Enc:      s.enc,
+			Hasher:   s.passwords,
 			Tx:       r.db,
+			Audit:    rec,
 			Log:      log,
 			Now:      now,
 			Cfg: auth.Config{
-				Mapping:            mapping,
-				IdleTimeout:        o.SessionIdleTimeout,
-				AbsoluteTimeout:    o.SessionAbsoluteTimeout,
-				RevalidateInterval: o.RevalidateInterval,
-				RevalidateGrace:    o.RevalidateGrace,
-				LoginTTL:           loginTTL,
+				IdleTimeout:     cfg.Auth.SessionIdleTimeout,
+				AbsoluteTimeout: cfg.Auth.SessionAbsoluteTimeout,
+				MaxFailures:     cfg.Auth.MaxFailedLogins,
+				LockDuration:    cfg.Auth.LockoutDuration,
 			},
+		},
+		users: &user.Service{
+			Users:    r.users,
+			Sessions: r.sessions,
+			Hasher:   s.passwords,
+			Tx:       r.db,
+			Audit:    rec,
+			Now:      now,
 		},
 		audit:       rec,
 		credentials: creds,

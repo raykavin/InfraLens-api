@@ -2,19 +2,10 @@ basePath: /api/v1
 definitions:
   AccessCatalog:
     properties:
-      issuer:
-        type: string
       profiles:
         items:
           $ref: '#/definitions/AccessProfile'
         type: array
-      revalidate_seconds:
-        description: |-
-          RevalidateSeconds is how soon a role change or a disabled account in
-          the SSO reaches open sessions.
-        type: number
-      roles_claim:
-        type: string
     type: object
   AccessProfile:
     properties:
@@ -25,10 +16,6 @@ definitions:
         - admin
         type: string
       permissions:
-        items:
-          type: string
-        type: array
-      sso_roles:
         items:
           type: string
         type: array
@@ -1033,10 +1020,18 @@ definitions:
       verified_at:
         type: string
     type: object
-  Logout:
+  LoginRequest:
     properties:
-      logout_url:
+      password:
+        maxLength: 128
         type: string
+      username:
+        example: ana.souza
+        maxLength: 64
+        type: string
+    required:
+    - password
+    - username
     type: object
   NetInterface:
     properties:
@@ -1071,6 +1066,9 @@ definitions:
           Devices is how many browsers have push enabled; with 0 the user
           receives nothing until they enable push in Minha conta.
         type: integer
+      disabled:
+        description: Disabled accounts receive nothing.
+        type: boolean
       email:
         type: string
       id:
@@ -1224,7 +1222,7 @@ definitions:
         description: |-
           WebhookIDs and UserIDs are the recipients (N:N); an enabled rule
           needs at least one. A user receives on every browser where they
-          enabled push, only alerts their SSO roles let them see.
+          enabled push, only alerts their profile lets them see.
         items:
           type: integer
         maxItems: 100
@@ -1241,6 +1239,26 @@ definitions:
         description: Query matches name and description.
         maxLength: 200
         type: string
+    type: object
+  PasswordChangeRequest:
+    properties:
+      current_password:
+        maxLength: 128
+        type: string
+      new_password:
+        maxLength: 128
+        type: string
+    required:
+    - current_password
+    - new_password
+    type: object
+  PasswordResetRequest:
+    properties:
+      password:
+        maxLength: 128
+        type: string
+    required:
+    - password
     type: object
   PlatformAlertCounts:
     properties:
@@ -1291,15 +1309,17 @@ definitions:
     properties:
       active_sessions:
         type: integer
-      provider_ready:
-        type: boolean
+      locked_accounts:
+        description: LockedAccounts are locked after repeated wrong passwords.
+        type: integer
       reasons:
         items:
           type: string
         type: array
-      revalidation_failing:
-        type: integer
-      sso:
+      setup_required:
+        description: |-
+          SetupRequired: no account has a password yet; the first access makes
+          its author the administrator. Null when it could not be read.
         type: boolean
       state:
         type: string
@@ -1938,18 +1958,10 @@ definitions:
           type: string
         type: array
       profiles:
+        description: Profiles holds the account's profile (one).
         items:
           type: string
         type: array
-      roles:
-        items:
-          type: string
-        type: array
-      sso:
-        description: |-
-          SSO is false when no SSO is configured: every visitor is then the
-          default administrator and signing out has no effect.
-        type: boolean
       user:
         $ref: '#/definitions/SessionUser'
     type: object
@@ -1960,9 +1972,6 @@ definitions:
       id:
         type: integer
       name:
-        type: string
-      subject:
-        description: Subject is the user's identifier in the SSO (the "sub" claim).
         type: string
       username:
         type: string
@@ -2026,6 +2035,27 @@ definitions:
         type: object
     required:
     - overrides
+    type: object
+  SetupRequest:
+    properties:
+      name:
+        maxLength: 100
+        type: string
+      password:
+        maxLength: 128
+        type: string
+      username:
+        example: admin
+        maxLength: 64
+        type: string
+    required:
+    - password
+    - username
+    type: object
+  SetupStatus:
+    properties:
+      required:
+        type: boolean
     type: object
   Status:
     properties:
@@ -2123,6 +2153,86 @@ definitions:
         type: string
     required:
     - name
+    type: object
+  User:
+    properties:
+      created_at:
+        type: string
+      disabled:
+        type: boolean
+      email:
+        type: string
+      has_password:
+        type: boolean
+      id:
+        type: integer
+      last_login_at:
+        type: string
+      locked:
+        description: |-
+          Locked: refused until LockedUntil after repeated wrong passwords; a
+          password reset unlocks it.
+        type: boolean
+      locked_until:
+        type: string
+      name:
+        type: string
+      password_changed_at:
+        type: string
+      profile:
+        enum:
+        - viewer
+        - operator
+        - admin
+        type: string
+      username:
+        type: string
+    type: object
+  UserCreateRequest:
+    properties:
+      email:
+        maxLength: 254
+        type: string
+      name:
+        maxLength: 100
+        type: string
+      password:
+        maxLength: 128
+        type: string
+      profile:
+        enum:
+        - viewer
+        - operator
+        - admin
+        type: string
+      username:
+        example: ana.souza
+        maxLength: 64
+        type: string
+    required:
+    - password
+    - profile
+    - username
+    type: object
+  UserUpdateRequest:
+    properties:
+      disabled:
+        type: boolean
+      email:
+        maxLength: 254
+        type: string
+      name:
+        maxLength: 100
+        type: string
+      profile:
+        enum:
+        - viewer
+        - operator
+        - admin
+        type: string
+    required:
+    - disabled
+    - profile
     type: object
   Webhook:
     properties:
@@ -2848,11 +2958,12 @@ definitions:
     type: object
 info:
   contact: {}
-  description: Continuous monitoring of Linux servers over SSH. Sign-in goes through
-    the SSO (OIDC, GET /auth/login); the browser holds only the HttpOnly session cookie.
-    Every route except login, callback and logout needs a session and the permission
-    of its operation (401 without a session, 403 without the permission). Mutating
-    requests need the csrf_token cookie echoed in the X-CSRF-Token header.
+  description: Continuous monitoring of Linux servers over SSH. Users sign in with
+    a local username and password (POST /auth/login; the first access, POST /auth/setup,
+    creates the administrator); the browser holds only the HttpOnly session cookie.
+    Every route except sign-in, the first access and logout needs a session and the
+    permission of its profile (401 without a session, 403 without the permission).
+    Mutating requests need the csrf_token cookie echoed in the X-CSRF-Token header.
   title: infra-lens API
   version: "1.0"
 paths:
@@ -2878,9 +2989,38 @@ paths:
           description: missing permission
           schema:
             $ref: '#/definitions/respond.Response'
-      summary: Get the role and permission catalog
+      summary: Get the profile and permission catalog
       tags:
       - access
+  /account/password:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Current and new password
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/PasswordChangeRequest'
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: wrong current password or invalid new one (details.field)
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission (or CSRF token)
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Change my password
+      tags:
+      - account
   /account/preferences:
     get:
       produces:
@@ -3190,46 +3330,50 @@ paths:
       summary: Search audit events
       tags:
       - audit
-  /auth/callback:
-    get:
-      responses:
-        "302":
-          description: Found
-      summary: SSO login callback
-      tags:
-      - auth
   /auth/login:
-    get:
+    post:
+      consumes:
+      - application/json
       parameters:
-      - description: Path to return to after login (same application only)
-        in: query
-        name: redirect_uri
-        type: string
+      - description: Username and password
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/LoginRequest'
       responses:
-        "302":
-          description: Found
-      summary: Start an SSO login
+        "204":
+          description: No Content
+        "400":
+          description: invalid input
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "401":
+          description: 'ERR_INVALID_CREDENTIALS: unknown user, wrong password or locked
+            account'
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: ERR_ACCOUNT_DISABLED, or a missing CSRF token
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "429":
+          description: too many attempts from this address
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Sign in
       tags:
       - auth
   /auth/logout:
     post:
-      produces:
-      - application/json
       responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/respond.Response'
-            - properties:
-                data:
-                  $ref: '#/definitions/Logout'
-              type: object
+        "204":
+          description: No Content
         "403":
           description: missing CSRF token
           schema:
             $ref: '#/definitions/respond.Response'
-      summary: Log out
+      summary: Sign out
       tags:
       - auth
   /auth/session:
@@ -3247,10 +3391,59 @@ paths:
                   $ref: '#/definitions/Session'
               type: object
         "401":
-          description: Unauthorized
+          description: no valid session
           schema:
             $ref: '#/definitions/respond.Response'
-      summary: Current session
+      summary: Get the current session
+      tags:
+      - auth
+  /auth/setup:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/SetupStatus'
+              type: object
+      summary: Is the first access pending?
+      tags:
+      - auth
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: The administrator
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/SetupRequest'
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: invalid input
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing CSRF token
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "409":
+          description: 'ERR_SETUP_DONE: the administrator already exists'
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "429":
+          description: too many attempts from this address
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: 'First access: create the administrator'
       tags:
       - auth
   /containers/{id}:
@@ -5158,6 +5351,159 @@ paths:
       summary: Operational settings and collector state
       tags:
       - system
+  /users:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/User'
+                  type: array
+              type: object
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: List the users
+      tags:
+      - users
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: The account
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/UserCreateRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/User'
+              type: object
+        "400":
+          description: invalid input, or the username is taken (details.field)
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission (or CSRF token)
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Create a user
+      tags:
+      - users
+  /users/{id}:
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: User ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: The changes
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/UserUpdateRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/respond.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/User'
+              type: object
+        "400":
+          description: invalid input
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission (or CSRF token)
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "404":
+          description: unknown user
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "409":
+          description: ERR_OWN_ACCOUNT or ERR_LAST_ADMIN
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Update a user
+      tags:
+      - users
+  /users/{id}/password:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: User ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: The new password
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/PasswordResetRequest'
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: invalid password (details.field)
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "401":
+          description: no valid session
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "403":
+          description: missing permission (or CSRF token)
+          schema:
+            $ref: '#/definitions/respond.Response'
+        "404":
+          description: unknown user
+          schema:
+            $ref: '#/definitions/respond.Response'
+      summary: Reset a user's password
+      tags:
+      - users
   /webhooks:
     post:
       consumes:

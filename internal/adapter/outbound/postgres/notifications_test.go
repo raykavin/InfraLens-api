@@ -72,20 +72,10 @@ func TestPush_BrowserBelongsToLatestUserAndReplacedTokensGo(t *testing.T) {
 	db := openTestDB(t)
 	ctx := context.Background()
 	users := UserRepository{db}
-	ana := &entity.User{
-		Issuer:  "https://sso.test",
-		Subject: "ana",
-		Name:    "Ana",
-		Roles:   entity.Roles{},
-	}
-	bruno := &entity.User{
-		Issuer:  "https://sso.test",
-		Subject: "bruno",
-		Name:    "Bruno",
-		Roles:   entity.Roles{},
-	}
+	ana := &entity.User{Username: "ana", Name: "Ana", Profile: "viewer", CreatedAt: time.Now(), UpdatedAt: time.Now()}
+	bruno := &entity.User{Username: "bruno", Name: "Bruno", Profile: "viewer", CreatedAt: time.Now(), UpdatedAt: time.Now()}
 	for _, u := range []*entity.User{ana, bruno} {
-		if err := users.Upsert(ctx, u); err != nil {
+		if err := users.Create(ctx, u); err != nil {
 			t.Fatal(err)
 		}
 	}

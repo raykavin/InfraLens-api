@@ -73,17 +73,10 @@ func signedIn(c *gin.Context) (*authuc.Principal, bool) {
 	return p, ok
 }
 
-// AccessInfo names the SSO that assigns the roles.
-type AccessInfo struct {
-	Issuer     string
-	RolesClaim string
-}
-
-// GetAccess returns the role catalog: the built-in profiles, their
-// permissions and the SSO roles that grant each one. Roles are assigned in
-// the SSO; the platform only maps them.
+// GetAccess returns the profile catalog: the built-in profiles and their
+// permissions. Each account has one profile, chosen in Acessos.
 //
-//	@Summary	Get the role and permission catalog
+//	@Summary	Get the profile and permission catalog
 //	@Tags		access
 //	@Produce	json
 //	@Success	200	{object}	respond.Response{data=dto.AccessCatalog}
@@ -91,6 +84,5 @@ type AccessInfo struct {
 //	@Failure	403	{object}	respond.Response	"missing permission"
 //	@Router		/access [get]
 func (h *Handlers) GetAccess(c *gin.Context) {
-	respond.OK(c, presentation.AccessCatalog(h.Access.Issuer, h.Access.RolesClaim,
-		h.Auth.Cfg.RevalidateInterval, h.Auth.Cfg.Mapping))
+	respond.OK(c, presentation.AccessCatalog())
 }

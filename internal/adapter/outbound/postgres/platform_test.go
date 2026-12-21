@@ -52,19 +52,20 @@ func TestPlatformReader_CountsQueueDeliveriesAuditAndSessions(t *testing.T) {
 	audit("server.update", "success", now)
 	audit("server.delete", "failure", now.Add(-48*time.Hour)) // outside the window
 
-	exec(`INSERT INTO users (issuer, subject, username, name, roles_checked_at, last_login_at, created_at, updated_at)
-		SELECT 'https://sso.test', 'platform-test', 'platform-test', 'Platform Test', ?, ?, ?, ?
-		WHERE NOT EXISTS (SELECT 1 FROM users WHERE subject = 'platform-test')`, now, now, now, now)
-	session := func(hash string, expires time.Time, failedAt *time.Time) {
+	exec(`DELETE FROM users WHERE username IN ('platform-test', 'platform-locked')`)
+	exec(`INSERT INTO users (username, name, profile, created_at, updated_at) VALUES ('platform-test', 'Platform Test', 'viewer', ?, ?)`,
+		now, now)
+	// Locked after wrong passwords, until after now.
+	exec(`INSERT INTO users (username, name, profile, locked_until, created_at, updated_at)
+		VALUES ('platform-locked', 'Locked', 'viewer', ?, ?, ?)`, now.Add(10*time.Minute), now, now)
+	session := func(hash string, expires time.Time) {
 		t.Helper()
-		exec(`INSERT INTO auth_sessions (token_hash, user_id, tokens, created_at, last_seen_at, revalidated_at,
-			revalidate_failed_at, expires_at) SELECT ?, id, '\x00', ?, ?, ?, ?, ? FROM users WHERE subject = 'platform-test'`,
-			[]byte(hash), now, now, now, failedAt, expires)
+		exec(`INSERT INTO auth_sessions (token_hash, user_id, created_at, last_seen_at, expires_at)
+			SELECT ?, id, ?, ?, ? FROM users WHERE username = 'platform-test'`, []byte(hash), now, now, expires)
 	}
-	failed := now.Add(-time.Minute)
-	session("s1", now.Add(time.Hour), nil)
-	session("s2", now.Add(time.Hour), &failed)
-	session("s3", now.Add(-time.Hour), &failed) // expired
+	session("s1", now.Add(time.Hour))
+	session("s2", now.Add(time.Hour))
+	session("s3", now.Add(-time.Hour)) // expired
 
 	r := PlatformReader{db}
 	q, err := r.NotificationQueue(ctx, now.Add(-5*time.Minute))
@@ -101,7 +102,8 @@ func TestPlatformReader_CountsQueueDeliveriesAuditAndSessions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sc.Active != 2 || sc.RevalidationFailing != 1 {
+	// No account has a password: the first access is pending.
+	if sc.Active != 2 || sc.LockedAccounts != 1 || !sc.SetupRequired {
 		t.Fatalf("sessions %+v", sc)
 	}
 }

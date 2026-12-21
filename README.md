@@ -11,7 +11,7 @@
 [![Gin](https://img.shields.io/badge/Gin-HTTP-008ECF?logo=go&logoColor=white)](internal/adapter/inbound/http)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-4169E1?logo=postgresql&logoColor=white)](migrations)
 [![SSH](https://img.shields.io/badge/SSH-agentless-4D4D4D?logo=openssh&logoColor=white)](internal/adapter/outbound/sshclient)
-[![OpenID Connect](https://img.shields.io/badge/SSO-OpenID_Connect-F78C40?logo=openid&logoColor=white)](internal/usecase/auth)
+[![Sign-in](https://img.shields.io/badge/Sign--in-local_accounts-F78C40)](internal/usecase/auth)
 [![Docker](https://img.shields.io/badge/Docker-image-2496ED?logo=docker&logoColor=white)](Dockerfile)
 
 The Go REST API of [InfraLens](https://github.com/raykavin/InfraLens), with
@@ -53,14 +53,14 @@ Hexagonal layout, wired by hand in `internal/app/`:
 | Configuration | `internal/config/` |
 | SQL migrations (applied at startup) | `migrations/` |
 
-Config, logging, HTTP server, OIDC, database, pagination and health checks
-come from [gobox](https://github.com/raykavin/gobox).
+Config, logging, HTTP server, database, pagination and health checks come
+from [gobox](https://github.com/raykavin/gobox).
 
 ## Running
 
 Run it from the [platform repository](https://github.com/raykavin/InfraLens),
 whose dev container provides Go, Node.js and PostgreSQL. `make dev-local`
-starts the API and the UI with no SSO.
+starts the API and the UI; the first access creates the administrator.
 
 To run the API alone:
 
@@ -84,11 +84,12 @@ environment variables that the file references:
 | --- | --- |
 | `INFRALENS_MASTER_KEY` | Encrypts private keys, webhook secrets and push tokens. Keep it with the database backup: without it the stored secrets can't be decrypted. |
 | `INFRALENS_DATABASE_DSN` | PostgreSQL connection string |
-| `INFRALENS_OIDC_CLIENT_SECRET` | SSO client secret (leave the `oidc` section empty to run without SSO) |
 | `INFRALENS_FIREBASE_CREDENTIALS` | Firebase service account for browser push (optional; push is off without it) |
 
-Without an SSO configured, every visitor is signed in as the built-in
-administrator. A partly filled `oidc` section is a startup error.
+Users sign in with local accounts (the `auth` section: cookies, session
+timeouts and the lock after wrong passwords). While no account has a
+password, the first access creates the administrator, who manages the other
+accounts in the UI.
 
 ## Development
 
