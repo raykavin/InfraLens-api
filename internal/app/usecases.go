@@ -139,6 +139,10 @@ func operational(cfg *config.Config) ds.Values {
 			MaxConcurrent:     m.MaxConcurrent,
 			ConfirmFailures:   m.ConfirmFailures,
 			RecoverySuccesses: m.RecoverySuccesses,
+
+			PersistentConnections: m.PersistentConnections,
+			KeepaliveInterval:     m.KeepaliveInterval,
+			ConnectionMaxAge:      m.ConnectionMaxAge,
 		},
 		Alerts: ds.Alerts{
 			CPU:                dmThreshold(a.CPU),
@@ -211,7 +215,9 @@ func newUsecases(root context.Context, cfg *config.Config, r *repositories, s *s
 		Now:      now,
 		OnChange: func(snap ds.Snapshot) {
 			evaluator.SetMinConsecutive(snap.Alerts.MinConsecutive)
-			s.ssh.SetTimeouts(snap.Monitoring.ConnectTimeout, snap.Monitoring.CommandTimeout)
+			m := snap.Monitoring
+			s.ssh.SetTimeouts(m.ConnectTimeout, m.CommandTimeout)
+			s.ssh.SetConnections(m.PersistentConnections, m.KeepaliveInterval, m.ConnectionMaxAge)
 		},
 	}
 

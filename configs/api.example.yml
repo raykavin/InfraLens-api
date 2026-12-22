@@ -78,10 +78,16 @@ databases:
 monitoring:
   # The settings administered in the UI ("Configurações gerais") start from the
   # values in this file and must respect the UI bounds (MANUAL, section 15):
-  # intervals 10s-24h, timeouts 1s-10m, counts 1-100.
-  collect_interval: 1m # one collection per server per interval (min 10s)
+  # intervals 10s-24h (host collection: 5s-24h), timeouts 1s-10m, counts 1-100.
+  collect_interval: 1m # one collection per server per interval (min 5s)
   connect_timeout: 10s # TCP + SSH handshake + authentication
   command_timeout: 20s # the metrics command; connect + command < interval
+  # false: a new SSH connection (and login) at every collection.
+  # true: one connection per server account kept open between collections
+  # and shared with the Docker collection; then only command < interval.
+  persistent_connections: false
+  keepalive_interval: 15s # persistent: how often an open connection is checked (5s-10m)
+  connection_max_age: 1h # persistent: reused at most this long, then a new login (1m-24h)
   max_concurrent: 10 # collections running at the same time, all servers
   refresh_interval: 10s # how often server registrations are reloaded
   confirm_failures: 3 # consecutive failures that open an incident

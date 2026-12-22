@@ -199,6 +199,8 @@ func ApplyDefaults(c *Config) {
 	setDuration(&m.CollectInterval, time.Minute)
 	setDuration(&m.ConnectTimeout, 10*time.Second)
 	setDuration(&m.CommandTimeout, 20*time.Second)
+	setDuration(&m.KeepaliveInterval, 15*time.Second)
+	setDuration(&m.ConnectionMaxAge, time.Hour)
 	setDuration(&m.RefreshInterval, 10*time.Second)
 	setInt(&m.MaxConcurrent, 10)
 	setInt(&m.ConfirmFailures, 3)
@@ -273,12 +275,18 @@ func ValidatePostgres(c *Config) error {
 func ValidateMonitoring(c *Config) error {
 	m := c.Monitoring
 	switch {
-	case m.CollectInterval < 10*time.Second:
-		return fmt.Errorf("monitoring.collect_interval must be at least 10s")
+	case m.CollectInterval < 5*time.Second:
+		return fmt.Errorf("monitoring.collect_interval must be at least 5s")
 	case m.ConnectTimeout <= 0 || m.CommandTimeout <= 0:
 		return fmt.Errorf("monitoring.connect_timeout and monitoring.command_timeout must be positive")
-	case m.ConnectTimeout+m.CommandTimeout >= m.CollectInterval:
+	case m.PersistentConnections && m.CommandTimeout >= m.CollectInterval:
+		return fmt.Errorf("monitoring.command_timeout must be shorter than monitoring.collect_interval")
+	case !m.PersistentConnections && m.ConnectTimeout+m.CommandTimeout >= m.CollectInterval:
 		return fmt.Errorf("monitoring.connect_timeout + monitoring.command_timeout must be shorter than monitoring.collect_interval")
+	case m.KeepaliveInterval < 5*time.Second || m.KeepaliveInterval > 10*time.Minute:
+		return fmt.Errorf("monitoring.keepalive_interval must be between 5s and 10m")
+	case m.ConnectionMaxAge < time.Minute || m.ConnectionMaxAge > 24*time.Hour:
+		return fmt.Errorf("monitoring.connection_max_age must be between 1m and 24h")
 	case m.MaxConcurrent < 1 || m.MaxConcurrent > 1000:
 		return fmt.Errorf("monitoring.max_concurrent must be between 1 and 1000")
 	case m.RefreshInterval < time.Second:

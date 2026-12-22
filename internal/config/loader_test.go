@@ -82,6 +82,9 @@ func TestLoad_RejectsInvalidSettings(t *testing.T) {
 		"two key sources":     {`# master_key_file:`, `master_key_file:`, "exactly one"},
 		"sqlite":              {`dialector: "postgres"`, `dialector: "sqlite"`, "postgres"},
 		"timeouts too long":   {`command_timeout: 20s`, `command_timeout: 55s`, "shorter than"},
+		"interval below 5s":   {`collect_interval: 1m # one`, `collect_interval: 4s # one`, "at least 5s"},
+		"keepalive too short": {`keepalive_interval: 15s`, `keepalive_interval: 1s`, "monitoring.keepalive_interval"},
+		"max age too short":   {`connection_max_age: 1h`, `connection_max_age: 30s`, "monitoring.connection_max_age"},
 		"warning>=critical":   {`cpu: { warning: 85, critical: 95 }`, `cpu: { warning: 95, critical: 85 }`, "alerts.cpu"},
 		"short retention":     {`metrics: 720h`, `metrics: 30m`, "retention"},
 		"docker timeout":      {`command_timeout: 45s`, `command_timeout: 2m`, "docker.command_timeout"},
@@ -148,6 +151,54 @@ func TestLoad_WithoutAuthSectionUsesTheDefaults(t *testing.T) {
 	if a.SessionCookieName != "il_session" || a.CookieSameSite != "lax" || a.SessionIdleTimeout != 8*time.Hour ||
 		a.SessionAbsoluteTimeout != 24*time.Hour || a.MaxFailedLogins != 5 || a.LockoutDuration != 15*time.Minute {
 		t.Fatalf("defaults %+v", a)
+	}
+}
+
+// With persistent connections a collection is only its command: the
+// connect timeout no longer has to fit in the interval, the command still
+// does.
+func TestLoad_PersistentConnectionsOnlyNeedTheCommandToFit(t *testing.T) {
+	base, err := os.ReadFile(examplePath(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("INFRALENS_DATABASE_DSN", "postgres://x")
+	t.Setenv("INFRALENS_MASTER_KEY", "placeholder")
+	load := func(persistent, connect, command string) (*Config, error) {
+		yml := string(base)
+		for from, to := range map[string]string{
+			"persistent_connections: false": "persistent_connections: " + persistent,
+			"connect_timeout: 10s":          "connect_timeout: " + connect,
+			"command_timeout: 20s":          "command_timeout: " + command,
+		} {
+			if !strings.Contains(yml, from) {
+				t.Fatalf("example no longer contains %q", from)
+			}
+			yml = strings.Replace(yml, from, to, 1)
+		}
+		path := filepath.Join(t.TempDir(), "api.yml")
+		if err := os.WriteFile(path, []byte(yml), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return Load(Options{
+			Path:     path,
+			Defaults: ApplyDefaults,
+			Validate: ValidateAPI,
+		})
+	}
+	cfg, err := load("true", "50s", "20s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.Monitoring.PersistentConnections || cfg.Monitoring.KeepaliveInterval != 15*time.Second ||
+		cfg.Monitoring.ConnectionMaxAge != time.Hour {
+		t.Fatalf("monitoring %+v", cfg.Monitoring)
+	}
+	if _, err := load("false", "50s", "20s"); err == nil || !strings.Contains(err.Error(), "connect_timeout + monitoring.command_timeout") {
+		t.Fatalf("a new connection per collection must fit connect + command: %v", err)
+	}
+	if _, err := load("true", "10s", "1m"); err == nil || !strings.Contains(err.Error(), "monitoring.command_timeout must be shorter") {
+		t.Fatalf("the command must still fit the interval: %v", err)
 	}
 }
 

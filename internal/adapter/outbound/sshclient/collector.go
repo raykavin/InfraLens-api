@@ -41,12 +41,12 @@ var _ port.MetricsCollector = (*Client)(nil)
 
 // Collect runs the collection script and parses its output.
 func (c *Client) Collect(ctx context.Context, t port.SSHTarget, auth port.SSHAuth) (monitoring.Snapshot, error) {
-	cl, err := c.dial(ctx, t, auth)
-	if err != nil {
-		return monitoring.Snapshot{}, err
-	}
-	defer func() { _ = cl.Close() }() // best effort; the result is already read
-	out, err := c.run(ctx, cl, collectScript, maxOutput)
+	var out []byte
+	err := c.borrow(ctx, t, auth, func(l *lease) error {
+		var err error
+		out, err = c.run(ctx, l, collectScript, maxOutput)
+		return err
+	})
 	if err != nil && len(out) == 0 {
 		return monitoring.Snapshot{}, err
 	}

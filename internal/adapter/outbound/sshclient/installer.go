@@ -72,12 +72,13 @@ func (c *Client) RemoveKey(ctx context.Context, t port.SSHTarget, access port.SS
 
 // Verify opens a fresh connection with auth and runs a no-op command.
 func (c *Client) Verify(ctx context.Context, t port.SSHTarget, auth port.SSHAuth) error {
-	cl, err := c.dial(ctx, t, auth)
+	cn, err := c.dial(ctx, t, auth)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = cl.Close() }() // verification already concluded
-	_, err = c.run(ctx, cl, "true", 1024)
+	l := single(cn)
+	defer l.end()
+	_, err = c.run(ctx, l, "true", 1024)
 	return err
 }
 

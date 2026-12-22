@@ -21,7 +21,11 @@ readings into health states, alerts and incidents, and sends notifications
 to webhooks and browsers.
 
 - **Collector:** one SSH command per collection, a constant script with no
-  agent and no root. It never changes the remote SSH daemon.
+  agent and no root. It never changes the remote SSH daemon. Each
+  collection opens its own connection, or (setting
+  `monitoring.persistent_connections`) each server keeps one connection open
+  between collections, checked by keepalive and renewed with a new login
+  after `monitoring.connection_max_age`.
 - **Docker:** read-only. Containers are never started, stopped or exec'd
   into, and logs, env values and secrets are never read.
 - **Alerts and incidents:** thresholds with hysteresis and confirmation.
