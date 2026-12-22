@@ -180,6 +180,19 @@ type Monitoring struct {
 	// connection is established.
 	CommandTimeout time.Duration `mapstructure:"command_timeout"`
 
+	// PersistentConnections keeps one SSH connection per server account
+	// open between collections (shared with the Docker collection) instead
+	// of a new connection and login at every collection.
+	PersistentConnections bool `mapstructure:"persistent_connections"`
+
+	// KeepaliveInterval is how often an open persistent connection is
+	// checked; one that does not answer within ConnectTimeout is closed.
+	KeepaliveInterval time.Duration `mapstructure:"keepalive_interval"`
+
+	// ConnectionMaxAge is how long a persistent connection is reused before
+	// it is replaced by a new login.
+	ConnectionMaxAge time.Duration `mapstructure:"connection_max_age"`
+
 	// MaxConcurrent is the global limit of simultaneous collections.
 	MaxConcurrent int `mapstructure:"max_concurrent"`
 

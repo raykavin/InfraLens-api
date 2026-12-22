@@ -25,10 +25,15 @@ const (
 	Flag    Unit = "flag"   // on (1) or off (0)
 )
 
-// Monitoring holds the host collection settings.
+// Monitoring holds the host collection settings. PersistentConnections
+// chooses between a new SSH connection at every collection and one
+// connection per server kept open between collections, checked every
+// KeepaliveInterval and replaced by a new login after ConnectionMaxAge.
 type Monitoring struct {
 	CollectInterval, ConnectTimeout, CommandTimeout   time.Duration
 	MaxConcurrent, ConfirmFailures, RecoverySuccesses int
+	PersistentConnections                             bool
+	KeepaliveInterval, ConnectionMaxAge               time.Duration
 }
 
 // Alerts holds the host alert thresholds and the anti-flapping settings.
@@ -147,10 +152,13 @@ func threshold(prefix string, unit Unit, perServer bool, p func(*Values) *dm.Thr
 // Fields lists every administrable setting, in display order.
 var Fields = func() []Field {
 	f := []Field{
+		flag("monitoring.persistent_connections", func(v *Values) *bool { return &v.Monitoring.PersistentConnections }),
 		duration("monitoring.collect_interval", func(v *Values) *time.Duration { return &v.Monitoring.CollectInterval }),
 		duration("monitoring.connect_timeout", func(v *Values) *time.Duration { return &v.Monitoring.ConnectTimeout }),
 		duration("monitoring.command_timeout", func(v *Values) *time.Duration { return &v.Monitoring.CommandTimeout }),
 		count("monitoring.max_concurrent", func(v *Values) *int { return &v.Monitoring.MaxConcurrent }),
+		duration("monitoring.keepalive_interval", func(v *Values) *time.Duration { return &v.Monitoring.KeepaliveInterval }),
+		duration("monitoring.connection_max_age", func(v *Values) *time.Duration { return &v.Monitoring.ConnectionMaxAge }),
 		count("monitoring.confirm_failures", func(v *Values) *int { return &v.Monitoring.ConfirmFailures }),
 		count("monitoring.recovery_successes", func(v *Values) *int { return &v.Monitoring.RecoverySuccesses }),
 	}
@@ -222,22 +230,35 @@ const (
 	maxTimeout   = 10 * time.Minute
 	maxRetention = 3650 * 24 * time.Hour
 	maxCount     = 100
+
+	// minCollectInterval is the shortest host collection interval; each
+	// collection runs a command on the server.
+	minCollectInterval = 5 * time.Second
 )
 
 // Validate checks the ranges and the rules between fields: thresholds in
 // order and above the hysteresis (or an alert could never clear), no
-// collection lasting longer than its interval (so two never overlap) and
-// the minimum windows. The minimums match the config.yml validation.
+// collection lasting longer than its interval and the minimum windows. A
+// host collection lasts its connection and its command, or only the
+// command when the connection stays open (a reconnection may then delay
+// the next collection, never overlap it). The minimums match the
+// config.yml validation.
 func (v Values) Validate() error {
 	e := &errs.ValidationError{}
 	m, d, r := v.Monitoring, v.Docker, v.Retention
-	if within(e, "monitoring.collect_interval", m.CollectInterval, 10*time.Second, maxInterval) &&
-		m.ConnectTimeout+m.CommandTimeout >= m.CollectInterval {
-		e.Add("monitoring.collect_interval", "must be longer than the connect and command timeouts together")
+	if within(e, "monitoring.collect_interval", m.CollectInterval, minCollectInterval, maxInterval) {
+		switch {
+		case m.PersistentConnections && m.CommandTimeout >= m.CollectInterval:
+			e.Add("monitoring.collect_interval", "must be longer than the command timeout")
+		case !m.PersistentConnections && m.ConnectTimeout+m.CommandTimeout >= m.CollectInterval:
+			e.Add("monitoring.collect_interval", "must be longer than the connect and command timeouts together")
+		}
 	}
 	within(e, "monitoring.connect_timeout", m.ConnectTimeout, time.Second, maxTimeout)
 	within(e, "monitoring.command_timeout", m.CommandTimeout, time.Second, maxTimeout)
 	between(e, "monitoring.max_concurrent", m.MaxConcurrent, 1, 1000)
+	within(e, "monitoring.keepalive_interval", m.KeepaliveInterval, 5*time.Second, maxTimeout)
+	within(e, "monitoring.connection_max_age", m.ConnectionMaxAge, time.Minute, maxInterval)
 	between(e, "monitoring.confirm_failures", m.ConfirmFailures, 1, maxCount)
 	between(e, "monitoring.recovery_successes", m.RecoverySuccesses, 1, maxCount)
 

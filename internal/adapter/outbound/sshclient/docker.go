@@ -54,20 +54,24 @@ var _ port.DockerCollector = (*Client)(nil)
 // leave their container without metrics; an incomplete inventory fails
 // the whole collection (it would look like removed containers).
 func (c *Client) CollectDocker(ctx context.Context, t port.SSHTarget, auth port.SSHAuth) (docker.Snapshot, error) {
-	cl, err := c.dial(ctx, t, auth)
-	if err != nil {
-		return docker.Snapshot{}, err
-	}
-	defer func() { _ = cl.Close() }() // best effort; the result is already read
-	out, err := c.run(ctx, cl, dockerPreflight, maxPreflightIO)
-	if err != nil {
-		return docker.Snapshot{}, err
-	}
-	api, err := parsePreflight(out)
-	if err != nil {
-		return docker.Snapshot{}, err
-	}
-	return collectDockerAPI(ctx, newDockerAPI(cl, api))
+	var snap docker.Snapshot
+	err := c.borrow(ctx, t, auth, func(l *lease) error {
+		out, err := c.run(ctx, l, dockerPreflight, maxPreflightIO)
+		if err != nil {
+			return err
+		}
+		api, err := parsePreflight(out)
+		if err != nil {
+			return err
+		}
+		a := newDockerAPI(l.Client, api)
+		// Ends dial-stdio on the server: a persistent connection outlives
+		// the collection.
+		defer a.close()
+		snap, err = collectDockerAPI(ctx, a)
+		return err
+	})
+	return snap, err
 }
 
 // parsePreflight interprets the preflight output.
@@ -102,21 +106,26 @@ func dockerErr(cat vo.ErrorCategory, msg string) error {
 
 type dockerAPI struct {
 	hc   *http.Client
+	tr   *http.Transport
 	base string
 }
 
-func newDockerAPI(cl *conn, api string) *dockerAPI {
+func newDockerAPI(cl *ssh.Client, api string) *dockerAPI {
 	tr := &http.Transport{
-		DialContext:        func(context.Context, string, string) (net.Conn, error) { return dialStdio(cl.Client) },
+		DialContext:        func(context.Context, string, string) (net.Conn, error) { return dialStdio(cl) },
 		MaxConnsPerHost:    1, // one proxied stream, requests reuse it in sequence
 		MaxIdleConns:       1,
 		DisableCompression: true,
 	}
 	return &dockerAPI{
 		hc:   &http.Client{Transport: tr},
+		tr:   tr,
 		base: "http://docker/v" + api,
 	}
 }
+
+// close ends the proxied stream kept for the next request.
+func (a *dockerAPI) close() { a.tr.CloseIdleConnections() }
 
 type httpStatusError int
 

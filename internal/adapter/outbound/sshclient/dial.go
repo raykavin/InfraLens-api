@@ -19,12 +19,18 @@ import (
 	"github.com/raykavin/infra-lens/internal/port"
 )
 
-// Client holds the timeouts shared by every SSH operation.
+// Client holds the timeouts shared by every SSH operation and, when the
+// collections keep their connections open, the pool of those connections.
+// The zero value opens a new connection for every operation.
 type Client struct {
 	ConnectTimeout time.Duration
 	CommandTimeout time.Duration
 
-	mu sync.RWMutex // guards the timeouts against SetTimeouts
+	mu                sync.RWMutex // guards the fields above and below against the setters
+	persistent        bool
+	keepalive, maxAge time.Duration
+
+	pool pool
 }
 
 // SetTimeouts changes the timeouts of the next operations (settings
@@ -33,6 +39,30 @@ func (c *Client) SetTimeouts(connect, command time.Duration) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.ConnectTimeout, c.CommandTimeout = connect, command
+}
+
+// SetConnections chooses how the collections connect: a new connection
+// for each one, or (persistent) one connection per account kept open,
+// checked every keepalive and replaced by a new login after maxAge.
+// Turning persistence off closes the open connections once their running
+// operations end.
+func (c *Client) SetConnections(persistent bool, keepalive, maxAge time.Duration) {
+	c.mu.Lock()
+	c.persistent, c.keepalive, c.maxAge = persistent, keepalive, maxAge
+	c.mu.Unlock()
+	if !persistent {
+		c.pool.closeAll()
+	}
+}
+
+// Close ends the persistent connections (shutdown, after the collectors
+// stopped).
+func (c *Client) Close() { c.pool.closeAll() }
+
+func (c *Client) connections() (persistent bool, keepalive, maxAge time.Duration) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.persistent, c.keepalive, c.maxAge
 }
 
 func (c *Client) connectTimeout() time.Duration {
@@ -60,10 +90,13 @@ func (c *conn) Close() error {
 }
 
 func (c *Client) dial(ctx context.Context, t port.SSHTarget, auth port.SSHAuth) (*conn, error) {
-	methods, err := authMethods(auth)
+	methods, forget, err := authMethods(auth)
 	if err != nil {
 		return nil, err
 	}
+	// The client keeps its configuration for the life of the connection;
+	// the parsed key and password are only needed to log in.
+	defer forget()
 	cfg := &ssh.ClientConfig{
 		User:            t.User,
 		Auth:            methods,
@@ -102,39 +135,47 @@ func (c *Client) connect(ctx context.Context, host string, p int, cfg *ssh.Clien
 	}, nil
 }
 
+// errSessionOpen marks a connection that could not open a session: on a
+// reused connection, usually one the server closed since its last use.
+var errSessionOpen = errors.New("open ssh session")
+
 // run executes a fixed command with the command timeout and returns its
 // stdout (capped at limit bytes). Commands are constants of this package;
 // no user input is ever interpolated into them.
-func (c *Client) run(ctx context.Context, cl *conn, cmd string, limit int) ([]byte, error) {
+func (c *Client) run(ctx context.Context, l *lease, cmd string, limit int) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.commandTimeout())
 	defer cancel()
-	sess, err := cl.NewSession()
+	// A session that doesn't open or a command that doesn't end in time
+	// leaves the connection unusable; closing it unblocks both.
+	stop := context.AfterFunc(ctx, l.broken)
+	defer stop()
+	sess, err := l.NewSession()
 	if err != nil {
+		if ctx.Err() != nil {
+			return nil, classify(ctx, err)
+		}
 		return nil, &port.SSHError{
 			Category: vo.ErrCommandFailed,
-			Err:      err,
+			Err:      fmt.Errorf("%w: %w", errSessionOpen, err),
 		}
 	}
 	defer func() { _ = sess.Close() }() // EOF on an already closed session is expected
 	out := &limitedBuffer{limit: limit}
 	sess.Stdout = out
-	done := make(chan error, 1)
-	go func() { done <- sess.Run(cmd) }()
-	select {
-	case err = <-done:
-	case <-ctx.Done():
-		_ = cl.Close()   // unblocks Run; the operation already failed
-		runErr := <-done // wait for Run before reading its output buffer
-		return out.Bytes(), classify(ctx, errors.Join(ctx.Err(), runErr))
-	}
+	// Run returns once the output is copied, also when the connection is
+	// closed under it, so the buffer is safe to read afterwards.
+	err = sess.Run(cmd)
 	var exitErr *ssh.ExitError
-	if err != nil && !errors.As(err, &exitErr) {
-		return out.Bytes(), &port.SSHError{
-			Category: vo.ErrCommandFailed,
-			Err:      err,
-		}
+	switch {
+	case err == nil, errors.As(err, &exitErr):
+		return out.Bytes(), nil
+	case ctx.Err() != nil:
+		return out.Bytes(), classify(ctx, errors.Join(ctx.Err(), err))
 	}
-	return out.Bytes(), nil
+	return out.Bytes(), &port.SSHError{
+		Category: vo.ErrCommandFailed,
+		Err:      err,
+	}
 }
 
 // ScanHostKey connects without authenticating and returns the host key the
@@ -199,42 +240,49 @@ func hostKeyAlgorithms(trusted string) []string {
 	return []string{key.Type()}
 }
 
-func authMethods(a port.SSHAuth) ([]ssh.AuthMethod, error) {
-	var methods []ssh.AuthMethod
+// authMethods returns the authentication methods of a and forget, which
+// drops the parsed key and the password they read. Call forget once the
+// handshake is over.
+func authMethods(a port.SSHAuth) (methods []ssh.AuthMethod, forget func(), err error) {
+	var cred struct {
+		signers  []ssh.Signer
+		password string
+	}
+	forget = func() { cred.signers, cred.password = nil, "" }
 	if len(a.PrivateKeyPEM) > 0 {
 		var signer ssh.Signer
-		var err error
 		if len(a.Passphrase) > 0 {
 			signer, err = ssh.ParsePrivateKeyWithPassphrase(a.PrivateKeyPEM, a.Passphrase)
 		} else {
 			signer, err = ssh.ParsePrivateKey(a.PrivateKeyPEM)
 		}
 		if err != nil {
-			return nil, &port.SSHError{
+			return nil, forget, &port.SSHError{
 				Category: vo.ErrAuthFailed,
 				Err:      errors.New("invalid private key or passphrase"),
 			}
 		}
-		methods = append(methods, ssh.PublicKeys(signer))
+		cred.signers = []ssh.Signer{signer}
+		methods = append(methods, ssh.PublicKeysCallback(func() ([]ssh.Signer, error) { return cred.signers, nil }))
 	}
 	if a.Password != "" {
-		pw := a.Password
-		methods = append(methods, ssh.Password(pw),
+		cred.password = a.Password
+		methods = append(methods, ssh.PasswordCallback(func() (string, error) { return cred.password, nil }),
 			ssh.KeyboardInteractive(func(_, _ string, questions []string, _ []bool) ([]string, error) {
 				answers := make([]string, len(questions))
 				for i := range answers {
-					answers[i] = pw
+					answers[i] = cred.password
 				}
 				return answers, nil
 			}))
 	}
 	if len(methods) == 0 {
-		return nil, &port.SSHError{
+		return nil, forget, &port.SSHError{
 			Category: vo.ErrNoCredential,
 			Err:      errors.New("no authentication method"),
 		}
 	}
-	return methods, nil
+	return methods, forget, nil
 }
 
 // classify maps a dial/handshake/command error to a category. The

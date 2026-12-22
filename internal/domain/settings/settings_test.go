@@ -26,6 +26,8 @@ func defaults() Values {
 			MaxConcurrent:     10,
 			ConfirmFailures:   3,
 			RecoverySuccesses: 2,
+			KeepaliveInterval: 15 * time.Second,
+			ConnectionMaxAge:  time.Hour,
 		},
 		Alerts: Alerts{
 			CPU:                t(85, 95),
@@ -147,13 +149,44 @@ func TestValidate_PreventsOverlappingCollectionsAndInvertedThresholds(t *testing
 	}
 }
 
+func TestValidate_CollectionIntervalFitsTheConnectionMode(t *testing.T) {
+	cases := []struct {
+		name string
+		o    Overrides
+		ok   bool
+	}{
+		{"new connection: connect and command fit", Overrides{"monitoring.collect_interval": 5, "monitoring.connect_timeout": 2,
+			"monitoring.command_timeout": 2}, true},
+		{"new connection: connect and command take the interval", Overrides{"monitoring.collect_interval": 5,
+			"monitoring.connect_timeout": 2, "monitoring.command_timeout": 3}, false},
+		{"persistent: only the command counts", Overrides{"monitoring.persistent_connections": 1,
+			"monitoring.collect_interval": 5, "monitoring.connect_timeout": 10, "monitoring.command_timeout": 4}, true},
+		{"persistent: the command takes the interval", Overrides{"monitoring.persistent_connections": 1,
+			"monitoring.collect_interval": 5, "monitoring.command_timeout": 5}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			v, err := defaults().Apply(tc.o, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := fields(v.Validate())["monitoring.collect_interval"]; (got == "") != tc.ok {
+				t.Fatalf("collect_interval error %q, want ok=%v", got, tc.ok)
+			}
+		})
+	}
+}
+
 func TestValidate_RejectsValuesOutOfBounds(t *testing.T) {
 	cases := []struct {
 		key string
 		o   Overrides
 		msg string
 	}{
-		{"monitoring.collect_interval", Overrides{"monitoring.collect_interval": 86401}, "must be between 10 and 86400"},
+		{"monitoring.collect_interval", Overrides{"monitoring.collect_interval": 86401}, "must be between 5 and 86400"},
+		{"monitoring.collect_interval", Overrides{"monitoring.collect_interval": 4}, "must be between 5 and 86400"},
+		{"monitoring.keepalive_interval", Overrides{"monitoring.keepalive_interval": 4}, "must be between 5 and 600"},
+		{"monitoring.connection_max_age", Overrides{"monitoring.connection_max_age": 59}, "must be between 60 and 86400"},
 		{"monitoring.command_timeout", Overrides{"monitoring.command_timeout": 601}, "must be between 1 and 600"},
 		{"monitoring.max_concurrent", Overrides{"monitoring.max_concurrent": 1001}, "must be between 1 and 1000"},
 		{"monitoring.confirm_failures", Overrides{"monitoring.confirm_failures": 101}, "must be between 1 and 100"},

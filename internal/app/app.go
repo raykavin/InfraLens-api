@@ -146,6 +146,7 @@ func (a *App) Run(ctx context.Context) error {
 	}()
 	wg.Wait()
 	a.uc.keys.Wait()
+	a.svc.ssh.Close() // the collectors stopped: end the persistent SSH connections
 	close(errs)
 
 	var runErr error

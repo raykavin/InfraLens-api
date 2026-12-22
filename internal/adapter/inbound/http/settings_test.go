@@ -35,6 +35,8 @@ func testDefaults() ds.Values {
 			MaxConcurrent:     10,
 			ConfirmFailures:   3,
 			RecoverySuccesses: 2,
+			KeepaliveInterval: 15 * time.Second,
+			ConnectionMaxAge:  time.Hour,
 		},
 		Alerts: ds.Alerts{
 			CPU:                t(85, 95),
